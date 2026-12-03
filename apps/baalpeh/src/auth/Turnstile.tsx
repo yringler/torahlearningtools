@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { getFamily, mayLoadTurnstile } from "../family/family";
 
 interface TurnstileRenderOptions {
   sitekey: string;
@@ -23,8 +24,9 @@ declare global {
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 let loading: Promise<TurnstileApi> | null = null;
 
-/** Loads the Turnstile script once per page. */
+/** Loads the Turnstile script once per page. Never inside the family app (a third-party script; 02-technical.md §6). */
 function loadTurnstile(): Promise<TurnstileApi> {
+  if (!mayLoadTurnstile(getFamily())) return Promise.reject(new Error("no Turnstile in the family app"));
   if (window.turnstile) return Promise.resolve(window.turnstile);
   if (!loading) {
     loading = new Promise<TurnstileApi>((resolve, reject) => {

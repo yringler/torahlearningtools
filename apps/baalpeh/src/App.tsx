@@ -17,6 +17,8 @@ import { isLibraryPath, libraryPath, parseLibraryPath, type LibraryPlace, type R
 import { OpenLibraryContext, type OpenLibraryOptions } from "./library/open";
 import { SEDARIM } from "./data";
 import { ParentApp } from "./parent/ParentApp";
+import { byHeartFamily, getFamily, guestAllowed, libraryOpener, opensLibraryPath } from "./family/family";
+import { useFamily } from "./family/useFamily";
 import { loadCurrentUser, setCurrentUser } from "./sync/store";
 
 type Phase =
@@ -39,10 +41,15 @@ const verify = typeof window === "undefined" ? null : takeVerifyToken();
 const perekTestToken = typeof window === "undefined" ? null : takePerekTestToken();
 // The "Forgot PIN?" email's link (/parent-pin#t=…).
 const pinResetToken = typeof window === "undefined" ? null : takePinResetToken();
+// The family app's settings for this page (docs/family-app). Outside the app this stays OUTSIDE_APP: today's behavior.
+if (typeof window !== "undefined") byHeartFamily.connect(window);
 
 function initialPhase(): Phase {
   const cached = loadCurrentUser(kv);
-  switch (bootRoute({ verifyToken: verify?.token ?? null, guest: isGuestChosen(kv), cachedUser: cached !== null })) {
+  const route = bootRoute({
+    verifyToken: verify?.token ?? null, guest: isGuestChosen(kv), cachedUser: cached !== null, guestAllowed: guestAllowed(getFamily()),
+  });
+  switch (route) {
     case "verify": return { phase: "verify", token: verify?.token ?? "", as: verify?.as ?? "learner" };
     case "guest": return { phase: "guest" };
     case "app": return cached ? { phase: "app", user: cached } : { phase: "boot" };
@@ -77,7 +84,10 @@ const placeFromUrl = (): LibraryPlace => parseLibraryPath(window.location.pathna
  * until "Done" brings up the shell.
  */
 function WithLibrary() {
-  const [lib, setLib] = useState<LibraryPlace | null>(() => (isLibraryPath(window.location.pathname) ? placeFromUrl() : null));
+  // The family app's parent can hide the library: no entry anywhere, and a /library URL falls back to the shell.
+  const family = useFamily();
+  const [lib, setLib] = useState<LibraryPlace | null>(() =>
+    (opensLibraryPath(isLibraryPath(window.location.pathname), getFamily()) ? placeFromUrl() : null));
   const [shell, setShell] = useState(lib === null);
   /** Whether the open library sits on a history entry we pushed (so Done can go back instead of replacing). */
   const pushed = useRef(false);
@@ -86,7 +96,7 @@ function WithLibrary() {
 
   useEffect(() => {
     const onPop = () => {
-      if (isLibraryPath(window.location.pathname)) { setLib(placeFromUrl()); return; }
+      if (opensLibraryPath(isLibraryPath(window.location.pathname), getFamily())) { setLib(placeFromUrl()); return; }
       pushed.current = false;
       setLib(null);
       setOpts({});
@@ -119,8 +129,19 @@ function WithLibrary() {
     setShell(true);
   };
 
+  // Hidden library (also when the app's settings arrive late): leave a /library URL for the shell.
+  const hidden = libraryOpener(open, family) === null;
+  useEffect(() => {
+    if (!hidden || !isLibraryPath(window.location.pathname)) return;
+    window.history.replaceState(null, "", "/");
+    pushed.current = false;
+    setLib(null);
+    setOpts({});
+    setShell(true);
+  }, [hidden]);
+
   return (
-    <OpenLibraryContext.Provider value={open}>
+    <OpenLibraryContext.Provider value={libraryOpener(open, family)}>
       {shell && <div hidden={lib !== null}><AuthShell /></div>}
       {lib && (
         <Suspense fallback={<AuthFrame><p className="hint">Loading the library…</p></AuthFrame>}>
@@ -199,6 +220,15 @@ function AuthShell() {
     if (phase.phase === "app") setCurrentUser(kv, phase.user);
   }, [phase]);
 
+  // Guest mode hidden by the family app (its settings can arrive after the first render): ask the server instead.
+  const family = useFamily();
+  const noGuest = phase.phase === "guest" && !guestAllowed(family);
+  useEffect(() => {
+    if (!noGuest) return;
+    setPhase({ phase: "boot" });
+    setMeTry((n) => n + 1);
+  }, [noGuest]);
+
   const cachedLearner = (userId: string): User | null => {
     const u = loadCurrentUser(kv);
     return u && u.id === userId ? u : null;
@@ -216,6 +246,7 @@ function AuthShell() {
   };
 
   const enterGuest = () => {
+    if (!guestAllowed(getFamily())) return;
     setGuestChosen(kv, true);
     setPhase({ phase: "guest" });
   };
@@ -264,6 +295,7 @@ function AuthShell() {
         </AuthFrame>
       );
     case "guest":
+      if (noGuest) return <AuthFrame><p className="hint">Loading…</p></AuthFrame>;
       // Leaving guest mode keeps the guest's progress (v1 key) so parent mode can offer to move it in.
       // Ask the server first: this browser may still hold a valid session (signed in from another tab).
       return <GuestApp onSignIn={() => { setGuestChosen(kv, false); setPhase({ phase: "boot" }); setMeTry((n) => n + 1); }} />;

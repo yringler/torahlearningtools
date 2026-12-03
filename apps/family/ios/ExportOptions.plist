@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Export options for `flutter build ipa` (App Store Connect / TestFlight), used by the ios job in
+  .github/workflows/family.yml. teamID and the profile name are not secret but differ per developer account,
+  so the workflow fills them in on the runner (plutil -replace) from the APPLE_TEAM_ID secret and the installed
+  profile. Never commit real values here: a local export with this file needs the same two edits.
+  See apps/family/docs/release-setup.md.
+-->
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>destination</key>
+	<string>export</string>
+	<key>signingStyle</key>
+	<string>manual</string>
+	<key>signingCertificate</key>
+	<string>Apple Distribution</string>
+	<key>teamID</key>
+	<string>SET_BY_CI</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>com.torahlearningtools.family</key>
+		<string>SET_BY_CI</string>
+	</dict>
+	<key>uploadSymbols</key>
+	<true/>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>

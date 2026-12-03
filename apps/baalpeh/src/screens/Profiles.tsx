@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { SESSION_GUEST_EMOJI } from "../guest";
 import { kv } from "../kv";
+import { guestAllowed } from "../family/family";
+import { useFamily } from "../family/useFamily";
 import { useOpenLibrary } from "../library/open";
 import type { SyncStatus } from "../sync/engine";
 import type { Profile } from "../types";
@@ -38,6 +40,8 @@ export const PARENT_NOTE = "Parents now have their own sign-in, with a 4-digit P
 export function Profiles({ profiles, status, loading, onPick, onGuest, onParentSignIn }: Props) {
   const [busy, setBusy] = useState(false);
   const openLibrary = useOpenLibrary();
+  // The family app's parent can hide guest mode on this device.
+  const guest = guestAllowed(useFamily());
   const [showNote, setShowNote] = useState(() => !noteSeen());
   const closeNote = () => {
     try { kv.setItem(PARENT_NOTE_KEY, "1"); } catch { /* ignore */ }
@@ -63,11 +67,13 @@ export function Profiles({ profiles, status, loading, onPick, onGuest, onParentS
               </button>
             ))}
             {/* Last, so children keep their places. Dashed and muted: not one of the children. */}
-            <button className="profile-tile guest" onClick={onGuest} aria-label="Guest (nothing is saved)">
-              <span className="emoji">{SESSION_GUEST_EMOJI}</span>
-              <span className="name">Guest</span>
-              <span className="sub">nothing saved</span>
-            </button>
+            {guest && (
+              <button className="profile-tile guest" onClick={onGuest} aria-label="Guest (nothing is saved)">
+                <span className="emoji">{SESSION_GUEST_EMOJI}</span>
+                <span className="name">Guest</span>
+                <span className="sub">nothing saved</span>
+              </button>
+            )}
             {openLibrary && (
               <button className="profile-tile library" onClick={() => openLibrary()} aria-label="Library (read any mishnah, nothing saved)">
                 <span className="emoji">📚</span>
@@ -90,8 +96,8 @@ export function Profiles({ profiles, status, loading, onPick, onGuest, onParentS
           <h2>{NO_LEARNERS.title}</h2>
           <p className="hint">{NO_LEARNERS.hint}</p>
           <button className="btn primary" disabled={busy} onClick={parent}>🔑 Sign in as parent</button>
-          <div className="or-divider" aria-hidden="true"><span>or</span></div>
-          <button className="btn guest-first-run" onClick={onGuest}>{SESSION_GUEST_EMOJI} Learn as a guest <span className="sub">nothing saved</span></button>
+          {(guest || openLibrary) && <div className="or-divider" aria-hidden="true"><span>or</span></div>}
+          {guest && <button className="btn guest-first-run" onClick={onGuest}>{SESSION_GUEST_EMOJI} Learn as a guest <span className="sub">nothing saved</span></button>}
           {openLibrary && <button className="btn guest-first-run" onClick={() => openLibrary()}>📚 Open the Library <span className="sub">read any mishnah</span></button>}
         </div>
       )}

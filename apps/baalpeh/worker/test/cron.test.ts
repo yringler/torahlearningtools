@@ -27,4 +27,31 @@ describe("cleanup", () => {
     expect(await has("SELECT 1 FROM rate_limits WHERE key = ?", `rl-old-${tag}`)).toBe(false);
     expect(await has("SELECT 1 FROM rate_limits WHERE key = ?", `rl-live-${tag}`)).toBe(true);
   });
+
+  it("deletes family codes a day past expiry and devices silent for 400 days", async () => {
+    const now = Date.now();
+    const tag = crypto.randomUUID();
+    const code = (id: string, expires: number) =>
+      db
+        .prepare("INSERT INTO family_codes (id, purpose, email, install_id, code_hash, created_at, expires_at) VALUES (?, 'link', 'a@b.cd', ?, 'x', ?, ?)")
+        .bind(id, crypto.randomUUID(), now, expires);
+    const device = (id: string, lastSeen: number) =>
+      db
+        .prepare(
+          "INSERT INTO family_devices (id, install_id, email, token_hash, label, platform, created_at, last_seen_at) VALUES (?, ?, 'a@b.cd', ?, 'iPad', 'ios', ?, ?)",
+        )
+        .bind(id, crypto.randomUUID(), crypto.randomUUID(), lastSeen, lastSeen);
+    await db.batch([
+      code(`fc-old-${tag}`, now - 2 * DAY),
+      code(`fc-recent-${tag}`, now - 60_000),
+      device(`fd-old-${tag}`, now - 401 * DAY),
+      device(`fd-live-${tag}`, now - 399 * DAY),
+    ]);
+    await cleanup({ DB: db }, now);
+    const has = async (sql: string, v: string) => (await db.prepare(sql).bind(v).first()) !== null;
+    expect(await has("SELECT 1 FROM family_codes WHERE id = ?", `fc-old-${tag}`)).toBe(false);
+    expect(await has("SELECT 1 FROM family_codes WHERE id = ?", `fc-recent-${tag}`)).toBe(true);
+    expect(await has("SELECT 1 FROM family_devices WHERE id = ?", `fd-old-${tag}`)).toBe(false);
+    expect(await has("SELECT 1 FROM family_devices WHERE id = ?", `fd-live-${tag}`)).toBe(true);
+  });
 });

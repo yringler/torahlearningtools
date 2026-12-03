@@ -8,8 +8,12 @@ import { GUEST_BODY, GUEST_BUTTON, GUEST_LEAD } from "../perekTest";
  * locked message names the one next action.
  */
 
-/** "Want to keep going? Continue as a guest…" with its button (exact copy, §9). */
-export function GuestOffer({ onGuest }: { onGuest: () => void }) {
+/**
+ * "Want to keep going? Continue as a guest…" with its button (exact copy, §9). Renders nothing without `onGuest`:
+ * that is how a hidden guest mode (the family app's "Guest mode" off) removes every offer.
+ */
+export function GuestOffer({ onGuest }: { onGuest?: (() => void) | undefined }) {
+  if (!onGuest) return null;
   return (
     <div className="guest-offer" dir="ltr">
       <p><b>{GUEST_LEAD}</b> {GUEST_BODY}</p>
@@ -27,7 +31,8 @@ interface LockedProps {
   /** The frontier is learned (its next task is the test). */
   testReady: boolean;
   onGoFrontier: () => void;
-  onGuest: () => void;
+  /** "Continue as a guest". Absent: no guest offer (guest mode hidden). */
+  onGuest?: (() => void) | undefined;
   onClose: () => void;
 }
 

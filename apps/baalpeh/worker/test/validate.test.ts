@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { childMeta, validateSync } from "../lib/validate";
+import {
+  childMeta,
+  validateAuthRequest,
+  validateFamilyLinkConfirm,
+  validateFamilyLinkStart,
+  validateFamilyNotice,
+  validateFamilyRecoverConfirm,
+  validateFamilyRecoverStart,
+  validateSync,
+} from "../lib/validate";
 
 const base = { name: "Avi", color: "#336699", emoji: "🐮", sort: 0 };
 
@@ -131,5 +140,77 @@ describe("multi-masechta keys and ids", () => {
         expect(validateSync({ cursor: 0, children: [], records: [], events: [{ ...env, ...b, masechta: bad }] }).ok, `${b.type} ${String(bad)}`).toBe(false);
       }
     }
+  });
+});
+
+describe("auth request: optional turnstileToken (tokenless lane)", () => {
+  it("accepts a missing token and keeps a present one", () => {
+    expect(validateAuthRequest({ email: "A@B.cd " })).toEqual({ ok: true, value: { email: "a@b.cd", as: "learner" } });
+    expect(validateAuthRequest({ email: "a@b.cd", turnstileToken: "t", as: "parent" })).toEqual({
+      ok: true,
+      value: { email: "a@b.cd", turnstileToken: "t", as: "parent" },
+    });
+  });
+
+  it("refuses a present but empty, oversize or non-string token", () => {
+    for (const turnstileToken of ["", "x".repeat(2049), 1, null]) {
+      expect(validateAuthRequest({ email: "a@b.cd", turnstileToken }).ok).toBe(false);
+    }
+  });
+});
+
+describe("family validators", () => {
+  const installId = "0F8FAD5B-D9CB-469F-A165-70867728950E";
+
+  it("link/start: normalizes email and installId, cleans the label", () => {
+    const r = validateFamilyLinkStart({ email: " Dad@Example.com", installId, platform: "ios", label: "  Yossi's‮\u0007  tablet ", extra: 1 });
+    expect(r).toEqual({
+      ok: true,
+      value: { email: "dad@example.com", installId: installId.toLowerCase(), platform: "ios", label: "Yossi's tablet" },
+    });
+  });
+
+  it("link/start: refuses bad fields", () => {
+    const good = { email: "a@b.cd", installId, platform: "android", label: "Tab" };
+    for (const bad of [
+      { email: "x" },
+      { installId: "nope" },
+      { installId: installId.slice(0, -1) },
+      { platform: "web" },
+      { label: "" },
+      { label: "‮" },
+      { label: "é".repeat(41) },
+      { label: 5 },
+    ]) {
+      expect(validateFamilyLinkStart({ ...good, ...bad }).ok, JSON.stringify(bad)).toBe(false);
+    }
+    expect(validateFamilyLinkStart({ ...good, label: "é".repeat(40) }).ok).toBe(true);
+  });
+
+  it("confirms: a 6-digit code, spaces ignored; tz dropped when unknown", () => {
+    expect(validateFamilyLinkConfirm({ email: "a@b.cd", installId, code: "123 456" })).toEqual({
+      ok: true,
+      value: { email: "a@b.cd", installId: installId.toLowerCase(), code: "123456" },
+    });
+    expect(validateFamilyLinkConfirm({ email: "a@b.cd", installId, code: "12345" }).ok).toBe(false);
+    expect(validateFamilyRecoverConfirm({ code: "654321", tz: "Europe/London" })).toEqual({ ok: true, value: { code: "654321", tz: "Europe/London" } });
+    expect(validateFamilyRecoverConfirm({ code: "654321", tz: "Mars/Base" })).toEqual({ ok: true, value: { code: "654321" } });
+    expect(validateFamilyRecoverStart({})).toEqual({ ok: true, value: {} });
+    // The family app sends whole-hour offsets as Etc/GMT±N (inverted sign), or UTC.
+    for (const z of ["Etc/GMT-14", "Etc/GMT-2", "Etc/GMT+5", "Etc/GMT+12", "UTC"]) {
+      expect(validateFamilyRecoverStart({ tz: z }), z).toEqual({ ok: true, value: { tz: z } });
+    }
+    expect(validateFamilyRecoverStart({ tz: "Etc/GMT+99" })).toEqual({ ok: true, value: {} });
+    expect(validateFamilyRecoverStart([]).ok).toBe(false);
+  });
+
+  it("notices: kind, and detail.wrongTries only for pin_guessing", () => {
+    expect(validateFamilyNotice({ kind: "pin_guessing", detail: { wrongTries: 12, x: 1 } })).toEqual({
+      ok: true,
+      value: { kind: "pin_guessing", detail: { wrongTries: 12 } },
+    });
+    expect(validateFamilyNotice({ kind: "pin_changed", detail: { wrongTries: 12 } })).toEqual({ ok: true, value: { kind: "pin_changed" } });
+    expect(validateFamilyNotice({ kind: "pin_guessing", detail: { wrongTries: 1.5 } }).ok).toBe(false);
+    expect(validateFamilyNotice({ kind: "other" }).ok).toBe(false);
   });
 });

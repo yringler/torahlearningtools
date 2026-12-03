@@ -26,6 +26,9 @@ import { requestPersist } from "./storage";
 import { useAccount } from "./sync/useAccount";
 import type { Profile } from "./types";
 import { useNavigatorOnline } from "./useOnline";
+import { AskParent } from "./family/AskParent";
+import { childrenKey, childrenMessage, fixedChildView, guestAllowed, screenRedirect, type FixedChildView } from "./family/family";
+import { useFamily } from "./family/useFamily";
 
 type Screen =
   | { s: "profiles" }
@@ -57,6 +60,15 @@ function useOnline(syncOffline: boolean): boolean {
   return useNavigatorOnline() && !syncOffline;
 }
 
+/** The screen shown for the one asked for, under the family app's settings (family.ts screenRedirect). */
+function familyScreen(screen: Screen, fixed: FixedChildView, noGuest: boolean, profiles: Profile[]): Screen {
+  const to = screenRedirect(screen, fixed, !noGuest);
+  if (to === "keep") return screen;
+  if (to === "picker") return { s: "profiles" };
+  const p = profiles.find((x) => x.id === to.home);
+  return { s: "home", id: to.home, m: p ? lastMasechtaOf(p) : DEFAULT_MASECHTA_ID };
+}
+
 /** A verification younger than this is celebrated on Home when it arrives there (older ones are just shown as tested). */
 const CELEBRATE_WITHIN_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -68,7 +80,20 @@ const CELEBRATE_WITHIN_MS = 7 * 24 * 60 * 60 * 1000;
 export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
   const account = useAccount(user);
   const { profiles, setProfiles, addEvent, status, store } = account;
-  const [screen, setScreen] = useState<Screen>({ s: "profiles" });
+  const [rawScreen, setScreen] = useState<Screen>({ s: "profiles" });
+
+  // The family app's settings (all defaults outside it): guest mode, and "This device is for" one child.
+  const family = useFamily();
+  const noGuest = !guestAllowed(family);
+  const childrenLoaded = store.lastSyncAt !== null || status.state === "offline" || status.state === "error" || status.state === "signedOut";
+  const fixed = fixedChildView(family, profiles, childrenLoaded);
+  const screen = familyScreen(rawScreen, fixed, noGuest, profiles);
+
+  // Tell the app the account's children (for its "This device is for" picker) whenever the list changes.
+  const kidsKey = childrenKey(profiles);
+  useEffect(() => {
+    if (family.inApp && (childrenLoaded || profiles.length > 0)) family.post(childrenMessage(profiles));
+  }, [family, kidsKey, childrenLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The locked sheet (a tapped locked perek), over Home or the perek screen. */
   const [lockedSheet, setLockedSheet] = useState<number | null>(null);
@@ -108,6 +133,9 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
 
   if (screen.s === "guest") {
     return <GuestApp onExit={() => setScreen({ s: "profiles" })} {...(screen.start ? { start: screen.start } : {})} />;
+  }
+  if (fixed.kind === "loading" || fixed.kind === "missing") {
+    return <AskParent loading={fixed.kind === "loading"} onParentSignIn={() => onParentSignIn(account.syncNow)} />;
   }
   if (screen.s === "profiles" || !profile) {
     return (
@@ -197,7 +225,8 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
       if (perekPhase(profile, ms, v, f) === "test") openTest(f);
       else startSession(startTasks(), home);
     };
-    const toGuest = (perek: number) => setScreen({ s: "guest", start: { masechta: m, perek } });
+    // Guest mode hidden by the family app: no "Continue as a guest" offer anywhere (GuestOffer renders nothing).
+    const toGuest = noGuest ? undefined : (perek: number) => setScreen({ s: "guest", start: { masechta: m, perek } });
     const locked = lockedSheet !== null && f !== null && (
       <LockedSheet
         perek={lockedSheet}
@@ -205,7 +234,7 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
         saved={hasProgressIn(profile, ms, lockedSheet)}
         testReady={perekPhase(profile, ms, v, f) === "test"}
         onGoFrontier={goFrontier}
-        onGuest={() => { const perek = lockedSheet; setLockedSheet(null); toGuest(perek); }}
+        onGuest={toGuest && (() => { const perek = lockedSheet; setLockedSheet(null); toGuest(perek); })}
         onClose={() => setLockedSheet(null)}
       />
     );
@@ -234,7 +263,7 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
         <>
           <Home
             profile={profile}
-            onBack={() => setScreen({ s: "profiles" })}
+            {...(fixed.kind === "child" ? {} : { onBack: () => setScreen({ s: "profiles" }) })}
             onFontScale={(fontScale) => setProfile({ ...profile, settings: { ...profile.settings, fontScale } })}
             onOpenMishnah={(perek, mishnah) => (isLocked(ms, v, perek) ? setLockedSheet(perek) : setScreen({ s: "mishnah", id: childId, m, perek, mishnah }))}
             onOpenPerek={(perek) => (isLocked(ms, v, perek) ? setLockedSheet(perek) : setScreen({ s: "perek", id: childId, m, perek }))}
@@ -243,6 +272,7 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
             others={otherDue(profile, m, today(), verifiedOf)}
             onOpenMasechta={openMasechta}
             {...library()}
+            {...(fixed.kind === "child" ? { onParentSignIn: () => onParentSignIn(account.syncNow) } : {})}
             gate={{
               verified: v,
               sent,
@@ -332,7 +362,7 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
       refresh,
       online,
       devEmail,
-      onGuest: (perek) => toGuest(perakimOf(ms).includes(perek) ? perek : f ?? 1),
+      onGuest: toGuest && ((perek: number) => toGuest(perakimOf(ms).includes(perek) ? perek : f ?? 1)),
       onSignInAgain,
     };
     return (

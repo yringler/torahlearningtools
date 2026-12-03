@@ -1,0 +1,91 @@
+{
+  "about": "Golden window.TLTFamily data (everything but post) per tool and settings. `settings` is the family.v1.settings JSON (read with FamilySettings.fromJson(...).withCatalogUpgrade()); `expected` is initPayload(tool, settings, platform, version).",
+  "cases": [
+    {
+      "name": "byheart-default",
+      "tool": "byheart",
+      "platform": "android",
+      "version": "1.0.0",
+      "settings": { "schema": 1, "catalogVersion": 1, "setupDone": true, "profiles": { "default": { "dailyTotalMinutes": null, "tools": {} } }, "newToolsNotice": [] },
+      "expected": {
+        "contract": 1,
+        "shell": { "platform": "android", "version": "1.0.0" },
+        "tool": "byheart",
+        "settings": { "deviceChild": { "kind": "ask" }, "guestAllowed": true, "libraryShown": true },
+        "time": null
+      }
+    },
+    {
+      "name": "byheart-fixed-child",
+      "tool": "byheart",
+      "platform": "ios",
+      "version": "1.2.3",
+      "settings": {
+        "schema": 1, "catalogVersion": 1, "setupDone": true,
+        "profiles": { "default": { "dailyTotalMinutes": 60, "tools": {
+          "byheart": { "enabled": true, "dailyMinutes": 30, "prefs": { "deviceChild": "0b5c8a52-6a8e-4c1e-9d0e-2f3a4b5c6d7e", "guestAllowed": false, "libraryShown": false } }
+        } } },
+        "newToolsNotice": []
+      },
+      "expected": {
+        "contract": 1,
+        "shell": { "platform": "ios", "version": "1.2.3" },
+        "tool": "byheart",
+        "settings": {
+          "deviceChild": { "kind": "fixed", "childId": "0b5c8a52-6a8e-4c1e-9d0e-2f3a4b5c6d7e" },
+          "guestAllowed": false,
+          "libraryShown": false
+        },
+        "time": null
+      }
+    },
+    {
+      "name": "flashcards-default",
+      "tool": "flashcards",
+      "platform": "android",
+      "version": "1.0.0",
+      "settings": {},
+      "expected": {
+        "contract": 1,
+        "shell": { "platform": "android", "version": "1.0.0" },
+        "tool": "flashcards",
+        "settings": { "listsOpenUpTo": null, "lockMix": false },
+        "time": null
+      }
+    },
+    {
+      "name": "flashcards-limited",
+      "tool": "flashcards",
+      "platform": "ios",
+      "version": "1.0.0",
+      "settings": {
+        "schema": 1, "catalogVersion": 1, "setupDone": true,
+        "profiles": { "default": { "dailyTotalMinutes": null, "tools": {
+          "flashcards": { "enabled": true, "dailyMinutes": 20, "prefs": { "listsOpenUpTo": 3, "lockMix": true } }
+        } } },
+        "newToolsNotice": []
+      },
+      "expected": {
+        "contract": 1,
+        "shell": { "platform": "ios", "version": "1.0.0" },
+        "tool": "flashcards",
+        "settings": { "listsOpenUpTo": 3, "lockMix": true },
+        "time": null
+      }
+    },
+    {
+      "name": "bedtimestories",
+      "tool": "bedtimestories",
+      "platform": "android",
+      "version": "1.0.0",
+      "settings": {},
+      "expected": {
+        "contract": 1,
+        "shell": { "platform": "android", "version": "1.0.0" },
+        "tool": "bedtimestories",
+        "settings": {},
+        "time": null
+      }
+    }
+  ]
+}
