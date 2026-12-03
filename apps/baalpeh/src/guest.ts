@@ -29,10 +29,13 @@ export function setGuestChosen(kv: KV, on: boolean): void {
 
 export type BootRoute = "verify" | "guest" | "app" | "boot";
 
-/** First screen of a page load. A magic link always wins (it means "sign in"), then the remembered guest choice. */
-export function bootRoute(o: { verifyToken: string | null; guest: boolean; cachedUser: boolean }): BootRoute {
+/**
+ * First screen of a page load. A magic link always wins (it means "sign in"), then the remembered guest choice,
+ * unless the family app's parent hid guest mode on this device (`guestAllowed: false`; absent means allowed).
+ */
+export function bootRoute(o: { verifyToken: string | null; guest: boolean; cachedUser: boolean; guestAllowed?: boolean }): BootRoute {
   if (o.verifyToken !== null) return "verify";
-  if (o.guest) return "guest";
+  if (o.guest && o.guestAllowed !== false) return "guest";
   return o.cachedUser ? "app" : "boot";
 }
 
