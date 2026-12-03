@@ -23,6 +23,10 @@ String jsLiteral(Object? value) =>
 final String _lineSeparator = String.fromCharCode(0x2028);
 final String _paragraphSeparator = String.fromCharCode(0x2029);
 
+/// The policy the injected script adds to every tool page: frames only from the tool's own origin (about:blank and
+/// srcdoc frames still work), and no plugin content. Matches nav_policy's subframe rule on iOS.
+const String subframeCsp = "frame-src 'self'; object-src 'none'";
+
 /// The script for [tool] with its settings snapshot [s].
 ///
 /// [attachedEvent]: the script is being run late (the fallback path, from `onPageStarted`), so it dispatches
@@ -44,6 +48,28 @@ String buildInjectedScript(
   if (window.location.origin !== ORIGIN) return;
   if (window.top !== window) return;
   if (Object.prototype.hasOwnProperty.call(window, 'TLTFamily')) return;
+
+  // Subframes off the tool's host (02 §3.4, §8 gotcha 16). Android's shouldOverrideUrlLoading never sees http(s)
+  // subframe navigations, so the page refuses them itself: a CSP meta in <head>, added before any page script runs.
+  // It only narrows what the page's own policy allows, and removing the element later doesn't lift it.
+  (function () {
+    var CSP = ${jsLiteral(subframeCsp)};
+    function add(head) {
+      var m = document.createElement('meta');
+      m.httpEquiv = 'Content-Security-Policy';
+      m.content = CSP;
+      head.insertBefore(m, head.firstChild);
+    }
+    if (document.head) return add(document.head);
+    try {
+      var mo = new MutationObserver(function () {
+        if (!document.head) return;
+        mo.disconnect();
+        add(document.head);
+      });
+      mo.observe(document, { childList: true, subtree: true });
+    } catch (e) {}
+  })();
 
   var DATA = ${jsLiteral(data)};
   var ATTACHED = ${jsLiteral(attachedEvent)};

@@ -545,3 +545,14 @@ unlocked state.
     warning on Flutter 3.50, and future versions will fail to build them. Our own plugin must use Built-in Kotlin,
     which the 3.50 plugin template does. Check `flutter build apk` output for the warning whenever a dependency is
     added.
+16. **Android never asks about http(s) subframes.** `shouldOverrideUrlLoading` (so `onNavigationRequest`) is called
+    for main-frame navigations and for subframes only with non-http(s) schemes, so the "block every subframe off the
+    tool's host" rule of §3.4 is enforced by the navigation delegate on iOS only. A `shouldInterceptRequest` in the
+    plugin can't tell a frame document from a subresource and would have to replace `webview_flutter`'s
+    `WebViewClient`. Instead, the injected script adds a CSP meta to the tool page's `<head>` before any page script
+    runs: `frame-src 'self'; object-src 'none'` (`subframeCsp` in `injected_script.dart`). It applies to frames
+    created or navigated later too, only narrows the page's own policy, and can't be lifted by removing the element.
+    It is on both platforms (iOS keeps the delegate check as well). Limits: frames in a document that never gets
+    the script (another origin, which the main-frame policy already keeps out) and, on an Android WebView too old
+    for `DOCUMENT_START_SCRIPT` (the fallback path, injected at `onPageStarted`), frames the page creates before
+    that. `apps/family/tool/contract_e2e.sh` checks the policy in Chromium against both built tools.

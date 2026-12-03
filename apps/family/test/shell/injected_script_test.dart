@@ -44,6 +44,14 @@ void main() {
     expect(embedded(script, 'ORIGIN'), 'https://chederflashcards.torahlearningtools.com');
   });
 
+  test('the subframe CSP is added after the origin and frame checks, before the global', () {
+    final script = buildInjectedScript(ToolId.byheart, base);
+    final csp = script.indexOf("m.httpEquiv = 'Content-Security-Policy';");
+    expect(csp, greaterThan(script.indexOf('if (window.top !== window) return;')));
+    expect(csp, lessThan(script.indexOf("define('TLTFamily'")));
+    expect(embedded(script, 'CSP'), "frame-src 'self'; object-src 'none'");
+  });
+
   test('page-controlled strings enter only through jsonEncode', () {
     const nasty = 'a"b\'c\\d</script>\u2028\u2029\n\${x}`';
     final s = base.withTool(
