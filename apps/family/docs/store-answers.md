@@ -51,8 +51,8 @@ Functionality.
   chat: **No**. Advertising: **No**. Unrestricted web access: **No** (each tool stays on its own host; links out are
   behind the parent PIN). Parental controls: **Yes**. Age assurance: **No**. Expected rating: **4+**.
 - Content rights: all content is ours (no third-party content).
-- Export compliance: uses only standard HTTPS (exempt). Answer once per build in TestFlight, or ask the integrator
-  to add `ITSAppUsesNonExemptEncryption = NO` to `ios/Runner/Info.plist` (a frozen step-0 file) to skip it.
+- Export compliance: uses only standard HTTPS (exempt). `ios/Runner/Info.plist` sets
+  `ITSAppUsesNonExemptEncryption = NO`, so TestFlight doesn't ask per build.
 - Sign-in required: **No**. Provide the review notes from `apps/family/metadata/ios/review_notes.txt`.
 - Privacy policy URL: `https://torahlearningtools.com/privacy`.
 - Account deletion (5.1.1(v)): the parent email is removed in the app (Parent email → Remove, which deletes the
