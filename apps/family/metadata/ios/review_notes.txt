@@ -1,0 +1,34 @@
+Notes for App Review (paste into App Store Connect → App Review Information → Notes; Play: App access instructions)
+
+WHAT THIS APP IS
+Torah Learning Tools is a parental-control shell around our own first-party catalog of children's Torah-learning tools (By Heart, Cheder Flashcards, Kids' Stories, Bedtime Stories; Story Library is off by default). All tools are ours and are served from torahlearningtools.com subdomains. The native app adds what the websites cannot do:
+- a native Home screen that works offline, showing only the tools the parent turned on;
+- a parent PIN and a native parent area (also offline): tools on/off, a daily time limit per tool and a daily total, settings the child cannot change (e.g. fix By Heart to one child, hide guest mode or the library, lock Flashcards lists beyond the class's), today's and this week's minutes, and a change log;
+- a native time bar, a 2-minute warning and a time's-up screen; only the parent can add 15 minutes;
+- a closed catalog: every tool stays on its own host, and any link out of the app requires the parent PIN (parental gate);
+- native offline screens.
+
+DEMO PIN
+The app has no preset PIN. On first launch:
+1. Answer the adult check (a multiplication question; type the answer).
+2. Choose a PIN. We suggest 7391 (simple PINs like 1234 or 1111 are refused). Enter it twice.
+3. "Add a parent email (recommended)": tap Skip, or see "Parent email" below.
+4. Choose tools and tap Done.
+Then the Parents button on Home opens the parent area with that PIN. To see a time limit quickly: in the parent area, give Cheder Flashcards a 3-minute daily limit, then open Flashcards from Home.
+
+PARENT EMAIL (OPTIONAL)
+The only personal data the app itself handles is an optional parent email address. It can be added only by the parent, behind the PIN (in setup or in the parent area under "Parent email"). It is used only for the parent's own PIN: to email a code to reset a forgotten PIN, and to notify the parent when the PIN is reset or changed, when someone keeps guessing it, or when the email is removed. It is never used for marketing and nothing about the child is sent anywhere. Removing it in the parent area (Parent email → Remove) deletes it from our server. The app works fully without it; without it, a forgotten PIN is reset by reinstalling the app. To test it, enter an address you can read and type the 6-digit code from the email.
+
+NO THIRD-PARTY CODE
+No ads, no analytics, no third-party SDKs or scripts, no tracking. Inside the app, By Heart's sign-in does not load Cloudflare Turnstile or any other third-party script: signing in is a parent step behind the PIN instead. No purchases; By Heart's pricing note and store badge are hidden in the app.
+
+BY HEART TEST ACCOUNT
+By Heart works without an account: tap "Continue as guest" (if the parent left guest mode on; it is on by default). To test an account: in By Heart tap Sign in, enter the PIN when the app asks for a grown-up, then enter any email address you can read and type the 6-digit code from the email (or use the account below).
+Test account: [OWNER: fill in an email address the review team can use, or remove this line]
+
+PRIVACY
+Privacy policy: https://torahlearningtools.com/privacy
+Account deletion (By Heart accounts): in By Heart's parent area → Account → Delete account; also https://torahlearningtools.com/delete-account
+
+CONTACT
+admin@torahlearningtools.com
