@@ -17,8 +17,17 @@ export type Block =
 const P = "font-size:16px;line-height:1.5;margin:0 0 16px;";
 const SMALL = "font-size:14px;line-height:1.5;color:#555;margin:0 0 12px;";
 
+/** The card's header: By Heart's Hebrew and English name, or the family app's "Torah Learning Tools". */
+export type Brand = "baalpeh" | "family";
+
+const BRAND_HTML: Record<Brand, string> = {
+  baalpeh: `<h1 style="margin:0 0 4px;font-size:26px;font-weight:700;" dir="rtl" lang="he">${escapeHtml("משנה בעל פה")}</h1>
+<p style="margin:0 0 20px;font-size:16px;color:#555;">Mishnah Ba&#39;al Peh</p>`,
+  family: `<h1 style="margin:0 0 20px;font-size:24px;font-weight:700;">Torah Learning Tools</h1>`,
+};
+
 /** Builds the HTML card; every string is escaped here, so callers pass plain text. */
-export function cardHtml(subject: string, blocks: Block[], footer?: string): string {
+export function cardHtml(subject: string, blocks: Block[], footer?: string, brand: Brand = "baalpeh"): string {
   const e = escapeHtml;
   const body = blocks
     .map((b) => {
@@ -38,8 +47,7 @@ export function cardHtml(subject: string, blocks: Block[], footer?: string): str
 <html lang="en" dir="ltr"><head><meta charset="utf-8"><title>${e(subject)}</title></head>
 <body dir="ltr" style="margin:0;padding:24px;background:#f6f3ec;font-family:Helvetica,Arial,sans-serif;color:#222;">
 <div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;">
-<h1 style="margin:0 0 4px;font-size:26px;font-weight:700;" dir="rtl" lang="he">${e("משנה בעל פה")}</h1>
-<p style="margin:0 0 20px;font-size:16px;color:#555;">Mishnah Ba&#39;al Peh</p>
+${BRAND_HTML[brand]}
 ${body}${foot}
 </div></body></html>`;
 }

@@ -30,6 +30,7 @@
 	"vars": {
 		"APP_ORIGIN": "https://byheart.torahlearningtools.com", // OWNER: your domain, no trailing slash
 		"EMAIL_FROM": "Mishnah Ba'al Peh <noreply@mail.torahlearningtools.com>",
+		"FAMILY_EMAIL_FROM": "Torah Learning Tools <noreply@mail.torahlearningtools.com>",
 		"TURNSTILE_SITE_KEY": "0x4AAAAAAFv5WMamRZzjSeic"
 	},
 	// Secrets (set with `wrangler secret put NAME`, never committed):

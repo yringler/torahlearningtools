@@ -3,8 +3,14 @@
  * so unknown extra properties are dropped and the raw input is never re-serialized.
  */
 import {
+  FAMILY,
   SYNC_LIMITS,
   type AuthRequestBody,
+  type FamilyLinkConfirmBody,
+  type FamilyLinkStartBody,
+  type FamilyNoticeBody,
+  type FamilyRecoverConfirmBody,
+  type FamilyRecoverStartBody,
   type ChildMeta,
   type ChildRow,
   type ChildSettings,
@@ -159,12 +165,20 @@ function signInAs(v: unknown): SignInAs {
   return v === undefined ? "learner" : oneOf(v, "as", ["learner", "parent"]);
 }
 
-export function validateAuthRequest(body: unknown): Result<Required<AuthRequestBody>> {
+/**
+ * `turnstileToken` may be absent (the tokenless lane, docs/family-app/02-technical.md §6); when present it must be a
+ * non-empty string of at most 2048 characters, and the route still verifies it.
+ */
+export function validateAuthRequest(body: unknown): Result<AuthRequestBody & { as: SignInAs }> {
   return run(() => {
     const o = obj(body, "body");
-    const turnstileToken = str(o.turnstileToken, "turnstileToken");
-    if (turnstileToken.length === 0 || turnstileToken.length > 2048) throw new Invalid("turnstileToken is invalid");
-    return { email: email(o.email, "email"), turnstileToken, as: signInAs(o.as) };
+    const out: AuthRequestBody & { as: SignInAs } = { email: email(o.email, "email"), as: signInAs(o.as) };
+    if (o.turnstileToken !== undefined) {
+      const turnstileToken = str(o.turnstileToken, "turnstileToken");
+      if (turnstileToken.length === 0 || turnstileToken.length > 2048) throw new Invalid("turnstileToken is invalid");
+      out.turnstileToken = turnstileToken;
+    }
+    return out;
   });
 }
 
@@ -494,4 +508,86 @@ export function queryInt(v: string | undefined, fallback: number, min: number, m
   if (!/^\d{1,16}$/.test(v)) return null;
   const n = Number(v);
   return n >= min && n <= max ? n : null;
+}
+
+// ───────────── family app (docs/family-app/04-parent-auth.md §6.2) ─────────────
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Control characters, bidi marks, embeddings/overrides and isolates (as email/html.ts strips from names). */
+const LABEL_UNSAFE = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+
+/** The app's installation id: a UUID, compared lowercased. */
+function installId(v: unknown): string {
+  const s = str(v, "installId").toLowerCase();
+  if (!UUID_RE.test(s)) throw new Invalid("installId must be a UUID");
+  return s;
+}
+
+/** Device label: control and bidi characters become spaces, whitespace collapses; 1..LABEL_MAX_LENGTH characters. */
+function label(v: unknown): string {
+  const s = str(v, "label").replace(LABEL_UNSAFE, " ").replace(/\s+/g, " ").trim();
+  if (s.length === 0) throw new Invalid("label must not be empty");
+  if (chars(s) > FAMILY.LABEL_MAX_LENGTH) throw new Invalid(`label must be at most ${FAMILY.LABEL_MAX_LENGTH} characters`);
+  return s;
+}
+
+/** A 6-digit code; spaces are ignored ("123 456"). */
+function familyCode(v: unknown): string {
+  const code = str(v, "code").replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(code)) throw new Invalid(`code must be ${FAMILY.CODE_LENGTH} digits`);
+  return code;
+}
+
+export function validateFamilyLinkStart(body: unknown): Result<FamilyLinkStartBody> {
+  return run(() => {
+    const o = obj(body, "body");
+    return {
+      email: email(o.email, "email"),
+      installId: installId(o.installId),
+      platform: oneOf(o.platform, "platform", ["ios", "android"]),
+      label: label(o.label),
+    };
+  });
+}
+
+export function validateFamilyLinkConfirm(body: unknown): Result<FamilyLinkConfirmBody> {
+  return run(() => {
+    const o = obj(body, "body");
+    return { email: email(o.email, "email"), installId: installId(o.installId), code: familyCode(o.code) };
+  });
+}
+
+export function validateFamilyRecoverStart(body: unknown): Result<FamilyRecoverStartBody> {
+  return run(() => {
+    const o = obj(body, "body");
+    const out: FamilyRecoverStartBody = {};
+    const z = tz(o.tz);
+    if (z !== undefined) out.tz = z;
+    return out;
+  });
+}
+
+export function validateFamilyRecoverConfirm(body: unknown): Result<FamilyRecoverConfirmBody> {
+  return run(() => {
+    const o = obj(body, "body");
+    const out: FamilyRecoverConfirmBody = { code: familyCode(o.code) };
+    const z = tz(o.tz);
+    if (z !== undefined) out.tz = z;
+    return out;
+  });
+}
+
+/** `detail` is read only for pin_guessing (`wrongTries`, 1..1e6); anything else in it is dropped. */
+export function validateFamilyNotice(body: unknown): Result<FamilyNoticeBody> {
+  return run(() => {
+    const o = obj(body, "body");
+    const out: FamilyNoticeBody = { kind: oneOf(o.kind, "kind", ["pin_changed", "pin_guessing"]) };
+    const z = tz(o.tz);
+    if (z !== undefined) out.tz = z;
+    if (out.kind === "pin_guessing" && o.detail !== undefined) {
+      const d = obj(o.detail, "detail");
+      if (d.wrongTries !== undefined) out.detail = { wrongTries: int(d.wrongTries, "detail.wrongTries", 1, 1_000_000) };
+    }
+    return out;
+  });
 }

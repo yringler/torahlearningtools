@@ -1,3 +1,4 @@
+import { FAMILY } from "../shared/api";
 import type { Env } from "./env";
 
 const DAY_MS = 86_400_000;
@@ -14,5 +15,8 @@ export async function cleanup(env: Pick<Env, "DB">, now: number): Promise<void> 
     // Parent mode (docs/PARENT_MODE.md §4): PIN reset links a day past expiry, change-log rows after a year.
     db.prepare("DELETE FROM pin_resets WHERE expires_at < ?1").bind(now - DAY_MS),
     db.prepare("DELETE FROM audit_log WHERE at < ?1").bind(now - 365 * DAY_MS),
+    // Family app (docs/family-app/04-parent-auth.md §6.1): codes a day past expiry, devices silent for 400 days.
+    db.prepare("DELETE FROM family_codes WHERE expires_at < ?1").bind(now - DAY_MS),
+    db.prepare("DELETE FROM family_devices WHERE last_seen_at < ?1").bind(now - FAMILY.DEVICE_TTL_SEC * 1000),
   ]);
 }
