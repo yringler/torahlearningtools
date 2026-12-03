@@ -1,4 +1,6 @@
 import { inAndroidApp, PLAY_STORE_URL } from "../androidApp";
+import { showAndroidApp, showPricing } from "../family/family";
+import { useFamily } from "../family/useFamily";
 import { CATALOG, hasSource, type CatalogEntry } from "../data";
 import { HEBREW_SOURCE, type License, LICENSES_PATH, SOURCES } from "../sources";
 
@@ -45,7 +47,8 @@ export function AboutNote() {
  * The conveniences named here are the wrapper's reasons to exist (see docs/android-play-setup.md).
  */
 export function AndroidAppNote() {
-  if (inAndroidApp()) return null;
+  const family = useFamily();
+  if (inAndroidApp() || !showAndroidApp(family)) return null;
   return (
     <p className="hint android-note">
       On Android? <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer">Get the app on Google Play</a>.
@@ -55,9 +58,10 @@ export function AndroidAppNote() {
   );
 }
 
-/** The Android note as a settings-screen section; renders nothing inside the Android app. */
+/** The Android note as a settings-screen section; renders nothing inside the Android app or the family app. */
 export function AndroidAppSection({ className }: { className?: string }) {
-  if (inAndroidApp()) return null;
+  const family = useFamily();
+  if (inAndroidApp() || !showAndroidApp(family)) return null;
   return (
     <section className={className}>
       <h3>Android app</h3>
@@ -66,8 +70,10 @@ export function AndroidAppSection({ className }: { className?: string }) {
   );
 }
 
-/** The possible future pricing, said the same way everywhere it appears. */
+/** The possible future pricing, said the same way everywhere it appears. Never inside the family app (Kids app). */
 export function PricingNote() {
+  const family = useFamily();
+  if (!showPricing(family)) return null;
   return (
     <p className="hint pricing-note">
       Accounts are free for now. Eventually, accounts may have a small yearly charge of about $5–10 per family.
@@ -78,6 +84,7 @@ export function PricingNote() {
 
 /** Attribution for every text the app shows, with the changes made to each (CC BY 3.0 §4(b), CC BY-NC 4.0 §3(a)). */
 export function LicensesPage() {
+  const family = useFamily();
   const st = SOURCES.steinsaltz;
   const bt = SOURCES.bartenura;
   // Each masechta's meanings come from the sources listed for it in data/catalog.json; Hebrew-only ones use none.
@@ -149,10 +156,12 @@ export function LicensesPage() {
         </p>
       </section>
 
-      <section>
-        <h3>Price</h3>
-        <PricingNote />
-      </section>
+      {showPricing(family) && (
+        <section>
+          <h3>Price</h3>
+          <PricingNote />
+        </section>
+      )}
     </div>
   );
 }

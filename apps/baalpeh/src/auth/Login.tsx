@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ConfigResponse, SignInAs } from "../../shared/api";
 import { api, ApiFailure, NetworkFailure } from "../api/client";
 import { AndroidAppNote, LicensesLink, PricingNote, PrivacyLink } from "../components/Licenses";
+import { guestAllowed, signInRequestBody } from "../family/family";
+import { useFamily, useSignInGate } from "../family/useFamily";
 import { useOpenLibrary } from "../library/open";
 import { Turnstile, type TurnstileHandle } from "./Turnstile";
 
@@ -66,6 +68,10 @@ export function Login({ as, initialEmail, lockEmail, reason, onSent, onBack, onG
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const widget = useRef<TurnstileHandle>(null);
+  // Inside the family app: a parent step behind the app's PIN, then the form without Turnstile ("open" outside).
+  const { gate, ask } = useSignInGate();
+  const addr = email.trim();
+  const body = plausibleEmail(email) ? signInRequestBody(addr, as, gate, token) : null;
 
   const loadConfig = () => {
     setConfigError(false);
@@ -75,12 +81,11 @@ export function Login({ as, initialEmail, lockEmail, reason, onSent, onBack, onG
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !plausibleEmail(email) || busy) return;
+    if (!body || busy) return;
     setBusy(true);
     setError("");
-    const addr = email.trim();
     try {
-      await api.requestLogin({ email: addr, turnstileToken: token, as });
+      await api.requestLogin(body);
       widget.current?.reset();
       onSent(addr);
       return;
@@ -101,6 +106,18 @@ export function Login({ as, initialEmail, lockEmail, reason, onSent, onBack, onG
     setBusy(false);
   };
 
+  if (gate === "waiting") {
+    return (
+      <AuthFrame>
+        {onBack && <button type="button" className="link-btn back-link" onClick={onBack}>‹ Back</button>}
+        <h2>Ask a grown-up to sign in</h2>
+        <p className="hint">Signing in is for grown-ups. A grown-up enters this app's parent PIN, then signs in here.</p>
+        <button type="button" className="btn primary big" onClick={ask}>🔑 Grown-up: sign in</button>
+        {onGuest && <GuestOption onGuest={onGuest} />}
+      </AuthFrame>
+    );
+  }
+
   return (
     <AuthFrame>
       {onBack && <button type="button" className="link-btn back-link" onClick={onBack}>‹ Back</button>}
@@ -118,7 +135,7 @@ export function Login({ as, initialEmail, lockEmail, reason, onSent, onBack, onG
         {lockEmail && (
           <p className="hint">We'll send it to {email}. <span className="small">Different account? Sign this device out in parent mode first.</span></p>
         )}
-        {config ? (
+        {gate === "ok" ? null : config ? (
           <Turnstile ref={widget} siteKey={config.turnstileSiteKey} onToken={setToken}
             onLoadError={() => setError("The security check couldn't load. Check your connection and reload.")} />
         ) : configError ? (
@@ -126,7 +143,7 @@ export function Login({ as, initialEmail, lockEmail, reason, onSent, onBack, onG
         ) : (
           <p className="hint">Loading…</p>
         )}
-        <button className="btn primary big" type="submit" disabled={!token || !plausibleEmail(email) || busy}>
+        <button className="btn primary big" type="submit" disabled={!body || busy}>
           {busy ? "Sending…" : "Send me a sign-in email"}
         </button>
         {error && <p className="error" role="alert">{error}</p>}
@@ -140,6 +157,9 @@ export function Login({ as, initialEmail, lockEmail, reason, onSent, onBack, onG
 
 /** The secondary way in: no account, progress kept only in this browser. */
 export function GuestOption({ onGuest }: { onGuest: () => void }) {
+  // The family app's parent can hide guest mode on this device.
+  const family = useFamily();
+  if (!guestAllowed(family)) return null;
   return (
     <div className="guest-option">
       <button type="button" className="link-btn" onClick={onGuest}>Continue as guest</button>
