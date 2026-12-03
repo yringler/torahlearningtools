@@ -8,6 +8,7 @@ import { isCorrect } from "./check";
 import { bestScore, getMix, isLearned, markLearned, recordScore, setMix } from "./progress";
 import type { Score } from "./progress";
 import { setSafeToUpdate } from "./pwa";
+import { connectFamily, isListOpen, showNewMix } from "./family/family";
 
 interface Answer {
   card: Card;
@@ -40,11 +41,36 @@ function button(label: string, cls: string, onClick: () => void): HTMLButtonElem
   return b;
 }
 
+/** The course home is on screen (the family app's late settings redraw it; other screens keep going). */
+let atHome = false;
+
+// Inside the family app: the parent's settings for this tool. Outside it: today's behavior, nothing posted.
+const family = connectFamily(() => {
+  if (atHome) showCourse(COURSE);
+});
+
 /** Every screen goes through here. Only the course home is safe to reload for an app update. */
 function mount(...nodes: Node[]): void {
+  show(false, nodes);
+}
+
+/** A quiz screen: the family app is told it's "not a good moment" until the quiz is over. */
+function mountQuiz(...nodes: Node[]): void {
+  show(true, nodes);
+}
+
+function show(busy: boolean, nodes: Node[]): void {
   setSafeToUpdate(false);
+  atHome = false;
+  family.setBusy(busy);
   root.replaceChildren(...nodes);
   window.scrollTo(0, 0);
+}
+
+/** Whether the list this week belongs to is open (the family app's "lists open up to N"). */
+function weekOpen(course: Course, weekIndex: number): boolean {
+  const week = course.weeks[weekIndex];
+  return week !== undefined && isListOpen(week.list, family.settings);
 }
 
 function hebrewCard(card: Card, ...extra: Node[]): HTMLDivElement {
@@ -72,6 +98,10 @@ function showCourse(course: Course): void {
   let firstOpen: HTMLElement | null = null;
 
   for (const test of testsFor(course)) {
+    if (!isListOpen(test.list, family.settings)) {
+      list.append(lockedUnit(course, test));
+      continue;
+    }
     const unit = el("section", { class: "unit" });
     for (const wi of test.weeks) {
       const week = course.weeks[wi];
@@ -109,15 +139,27 @@ function showCourse(course: Course): void {
     el("p", { class: "legal-footer" }, el("a", { href: PRIVACY_URL, target: "_blank", rel: "noreferrer" }, "Privacy policy")),
   );
   setSafeToUpdate(true);
+  atHome = true;
   const target: HTMLElement | null = firstOpen;
   if (target) target.scrollIntoView({ block: "center" });
+}
+
+/** A list the parent hasn't opened yet (family app only): its weeks, greyed, and who can open it. */
+function lockedUnit(course: Course, test: TestUnit): HTMLElement {
+  const unit = el("section", { class: "unit locked", style: "opacity:0.6" });
+  for (const wi of test.weeks) {
+    const week = course.weeks[wi];
+    if (week) unit.append(el("div", { class: "week" }, el("div", { class: "week-name" }, `🔒 ${week.label}`)));
+  }
+  unit.append(el("p", { class: "note" }, "Ask a grown-up to open this list."));
+  return unit;
 }
 
 // ---------- View all: the whole Word List, every column ----------
 /** Show every word and its meaning for the list that `weekIndex` is in, scrolled to that week. */
 function showWordList(course: Course, weekIndex: number, onBack: () => void): void {
   const test = testForWeek(course, weekIndex);
-  if (!test) return onBack();
+  if (!test || !isListOpen(test.list, family.settings)) return onBack();
 
   const sections = test.weeks.map((wi) => {
     const week = course.weeks[wi];
@@ -151,7 +193,7 @@ function showWordList(course: Course, weekIndex: number, onBack: () => void): vo
 // ---------- Learn: flashcards ----------
 function runLearn(course: Course, weekIndex: number): void {
   const week = course.weeks[weekIndex];
-  if (!week) return showCourse(course);
+  if (!week || !weekOpen(course, weekIndex)) return showCourse(course);
   const total = week.cards.length;
   let queue = shuffle(week.cards);
   let known = 0;
@@ -221,7 +263,10 @@ function runLearn(course: Course, weekIndex: number): void {
   }
 
   function finish(): void {
-    if (week) markLearned(course.id, week.key);
+    if (week) {
+      markLearned(course.id, week.key);
+      family.activity(`Learned ${week.label}`, "lesson");
+    }
     mount(
       el("h1", {}, `${week?.label ?? ""} learned! 🎉`),
       el("p", { class: "msg" }, `You learned all ${total} words.`),
@@ -259,10 +304,13 @@ interface QuizContext {
 /** Test on one column (week): its 12 words. */
 function startWeekTest(course: Course, weekIndex: number): void {
   const week = course.weeks[weekIndex];
-  if (!week) return showCourse(course);
+  if (!week || !weekOpen(course, weekIndex)) return showCourse(course);
   runQuiz(shuffle(week.cards), {
     title: `🏆 ${week.label} Test`,
-    record: (s) => recordScore(course.id, weekTestKey(week.key), s),
+    record: (s) => {
+      recordScore(course.id, weekTestKey(week.key), s);
+      family.activity(`${week.label} test: ${s.score} / ${s.total}`, "test");
+    },
     restart: () => startWeekTest(course, weekIndex),
     next: () => {
       const test = testForWeek(course, weekIndex);
@@ -270,7 +318,7 @@ function startWeekTest(course: Course, weekIndex: number): void {
         return { label: `🏆 ${test.label}`, go: () => showMix(course, test) };
       }
       const nextWeek = course.weeks[weekIndex + 1];
-      if (nextWeek) return { label: `📖 Learn ${nextWeek.label}`, go: () => runLearn(course, weekIndex + 1) };
+      if (nextWeek && weekOpen(course, weekIndex + 1)) return { label: `📖 Learn ${nextWeek.label}`, go: () => runLearn(course, weekIndex + 1) };
       return undefined;
     },
     back: () => showCourse(course),
@@ -320,6 +368,7 @@ function columnLetters(course: Course, test: TestUnit): string {
 }
 
 function showMix(course: Course, test: TestUnit, note?: string): void {
+  if (!isListOpen(test.list, family.settings)) return showCourse(course);
   const mix = currentMix(course, test);
   const done = mix.scores.filter((s) => s !== null).length;
   const allDone = done === mix.parts.length;
@@ -353,11 +402,14 @@ function showMix(course: Course, test: TestUnit, note?: string): void {
   };
   // Mixing again starts the parts over, so ask first if some (but not all) are done.
   const mixBtn = button("🔀 New mix", "mix", () => (done > 0 && !allDone ? confirmNewMix(course, test, reshuffle) : reshuffle()));
-  nodes.push(el("div", { class: "stack mix-btns" }, mixBtn, button("Back", "quit", () => showCourse(course))));
+  const back = button("Back", "quit", () => showCourse(course));
+  // The family app can lock the mix, so a child can't redeal until the easy words come up.
+  nodes.push(showNewMix(family.settings) ? el("div", { class: "stack mix-btns" }, mixBtn, back) : el("div", { class: "stack mix-btns" }, back));
   mount(...nodes);
 }
 
 function confirmNewMix(course: Course, test: TestUnit, reshuffle: () => void): void {
+  if (!showNewMix(family.settings)) return showMix(course, test);
   mount(
     el("h1", {}, "New mix? 🔀"),
     el("p", { class: "msg" }, "Your ✅ parts will start over."),
@@ -371,6 +423,7 @@ function confirmNewMix(course: Course, test: TestUnit, reshuffle: () => void): v
 }
 
 function startPart(course: Course, test: TestUnit, part: number): void {
+  if (!isListOpen(test.list, family.settings)) return showCourse(course);
   const cards = currentMix(course, test).parts[part];
   if (!cards) return showMix(course, test);
   runQuiz(shuffle(cards), {
@@ -380,7 +433,11 @@ function startPart(course: Course, test: TestUnit, part: number): void {
       const prev = mix.scores[part];
       if (!prev || s.score / s.total > prev.score / prev.total) mix.scores[part] = s;
       saveMix(course, test, mix);
-      if (mix.scores.every((x) => x !== null)) recordScore(course.id, test.key, total(mix.scores));
+      if (mix.scores.every((x) => x !== null)) {
+        const t = total(mix.scores);
+        recordScore(course.id, test.key, t);
+        family.activity(`${test.label}: ${t.score} / ${t.total}`, "test");
+      }
     },
     restart: () => startPart(course, test, part),
     next: () => {
@@ -426,7 +483,7 @@ function runQuiz(cards: Card[], ctx: QuizContext, practice = false): void {
     });
     form.append(el("button", { type: "submit", class: "go", style: "margin-top:0" }, "Next"));
 
-    mount(
+    mountQuiz(
       el("h2", { class: "center" }, practice ? "💪 Practice" : ctx.title),
       hebrewCard(card),
       form,
@@ -474,7 +531,7 @@ function showCheck(answers: Answer[], ctx: QuizContext, practice: boolean): void
     list.append(li);
   }
 
-  mount(
+  mountQuiz(
     el("h1", {}, "Let's check! 🔍"),
     el("p", { class: "msg" }, "Did you know it, but spell it a bit wrong? Tap ✏️"),
     list,
