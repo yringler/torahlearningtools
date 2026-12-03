@@ -3,21 +3,11 @@ package com.torahlearningtools.tlt_webview_bridge
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/*
- * This demonstrates a simple unit test of the Kotlin portion of this plugin's implementation.
- *
- * Once you have built the plugin's example app, you can run these tests from the command
- * line by running `./gradlew testDebugUnitTest` in the `example/android/` directory, or
- * you can run them directly from IDEs that support JUnit such as Android Studio.
- */
-
 internal class TltWebviewBridgePluginTest {
     @Test
-    fun getPlatformVersion_returnsExpectedValue() {
-        val plugin = TltWebviewBridgePlugin()
-
-        val result = plugin.getPlatformVersion()
-
-        assertEquals("Android " + android.os.Build.VERSION.RELEASE, result)
+    fun namesMatchTheDartSide() {
+        // lib/src/bridge_channel.dart, and lib/shell/injected_script.dart in the app, use these names.
+        assertEquals("tlt_webview_bridge", TltWebviewBridgePlugin.CHANNEL)
+        assertEquals("tltFamilyNative", TltWebviewBridgePlugin.JS_OBJECT)
     }
 }

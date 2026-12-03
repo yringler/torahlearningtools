@@ -72,5 +72,9 @@ kotlin {
 }
 
 dependencies {
+    // WebViewFlutterAndroidExternalApi, the stable external API of webview_flutter_android. The app always
+    // includes that plugin, so it is only needed at compile time here.
+    compileOnly(project(":webview_flutter_android"))
+    implementation("androidx.webkit:webkit:1.15.0")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }

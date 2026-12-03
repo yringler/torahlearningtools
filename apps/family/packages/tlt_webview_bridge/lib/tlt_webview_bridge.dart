@@ -1,10 +1,16 @@
 /// Native additions to the WebViews that `webview_flutter` creates: a document-start script, an origin-checked
 /// main-frame message channel, and keep-screen-on (docs/family-app/02-technical.md §1, §3.1).
 ///
-/// FROZEN public API (docs/family-app/03-plan.md §2.9). The bodies are step-0 stubs; package A implements them.
+/// FROZEN public API (docs/family-app/03-plan.md §2.9).
 library;
 
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
+
+import 'src/bridge_channel.dart';
+
+export 'src/bridge_channel.dart' show BridgeChannel;
 
 /// One message posted by a page through `TLTFamily.post` (or the shell's internal media observer).
 class BridgeMessage {
@@ -34,6 +40,9 @@ enum BridgeMode {
 }
 
 abstract final class TltWebViewBridge {
+  static BridgeChannel? _channel;
+  static BridgeChannel get _bridge => _channel ??= BridgeChannel();
+
   /// Installs [script] (main frame only, restricted to [allowedOrigins]) and the message channel on the native
   /// view behind [controller]. Must be awaited before the first `loadRequest`. Messages from other origins or
   /// subframes are never delivered to [onMessage].
@@ -42,18 +51,20 @@ abstract final class TltWebViewBridge {
     required String script,
     required Set<String> allowedOrigins,
     required void Function(BridgeMessage) onMessage,
-  }) {
-    throw UnimplementedError('TltWebViewBridge.install (step-0 stub; package A)');
-  }
+  }) => _bridge.install(viewIdOf(controller), script: script, allowedOrigins: allowedOrigins, onMessage: onMessage);
 
   /// Removes the message channel for [controller]'s view (call before disposing it).
-  static Future<void> uninstall(WebViewController controller) {
-    throw UnimplementedError('TltWebViewBridge.uninstall (step-0 stub; package A)');
-  }
+  static Future<void> uninstall(WebViewController controller) => _bridge.uninstall(viewIdOf(controller));
 
   /// Keeps the screen on while media plays in a visible tool (Android `FLAG_KEEP_SCREEN_ON`, iOS
   /// `isIdleTimerDisabled`).
-  static Future<void> setKeepScreenOn(bool on) {
-    throw UnimplementedError('TltWebViewBridge.setKeepScreenOn (step-0 stub; package A)');
-  }
+  static Future<void> setKeepScreenOn(bool on) => _bridge.setKeepScreenOn(on);
+
+  /// The identifier the native external APIs (`WebViewFlutterAndroidExternalApi.getWebView`,
+  /// `FWFWebViewFlutterWKWebViewExternalAPI`) look the view up by.
+  static int viewIdOf(WebViewController controller) => switch (controller.platform) {
+    final AndroidWebViewController c => c.webViewIdentifier,
+    final WebKitWebViewController c => c.webViewIdentifier,
+    final other => throw UnsupportedError('TltWebViewBridge: unsupported WebView platform ${other.runtimeType}'),
+  };
 }

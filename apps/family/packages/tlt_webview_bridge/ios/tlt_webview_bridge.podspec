@@ -5,9 +5,9 @@
 Pod::Spec.new do |s|
   s.name             = 'tlt_webview_bridge'
   s.version          = '0.0.1'
-  s.summary          = 'A new Flutter plugin project.'
+  s.summary          = 'Document-start script, origin-checked messages and keep-screen-on for webview_flutter.'
   s.description      = <<-DESC
-A new Flutter plugin project.
+In-repo plugin of the Torah Learning Tools family app (apps/family). Not published.
                        DESC
   s.homepage         = 'http://example.com'
   s.license          = { :file => '../LICENSE' }
@@ -15,6 +15,7 @@ A new Flutter plugin project.
   s.source           = { :path => '.' }
   s.source_files = 'tlt_webview_bridge/Sources/tlt_webview_bridge/**/*'
   s.dependency 'Flutter'
+  s.frameworks = 'WebKit'
   s.platform = :ios, '15.0'
 
   # Flutter.framework does not contain a i386 slice.
