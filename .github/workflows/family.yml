@@ -217,12 +217,12 @@ jobs:
           [ -n "$CERT_P12" ] || signing="$signing IOS_DIST_CERT_P12_BASE64"
           [ -n "$CERT_PASSWORD" ] || signing="$signing IOS_DIST_CERT_PASSWORD"
           [ -n "$PROFILE" ] || signing="$signing IOS_PROFILE_BASE64"
-          upload=""
-          [ -n "$ASC_KEY_ID" ] || upload="$upload ASC_KEY_ID"
-          [ -n "$ASC_ISSUER_ID" ] || upload="$upload ASC_ISSUER_ID"
-          [ -n "$ASC_KEY_P8" ] || upload="$upload ASC_KEY_P8_BASE64"
-          if [ "$UPLOAD" = "true" ] && [ -n "$signing$upload" ]; then
-            echo "::error::Missing secrets in the 'production' environment:$signing$upload (see apps/family/docs/release-setup.md)"
+          asc=""
+          [ -n "$ASC_KEY_ID" ] || asc="$asc ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || asc="$asc ASC_ISSUER_ID"
+          [ -n "$ASC_KEY_P8" ] || asc="$asc ASC_KEY_P8_BASE64"
+          if [ "$UPLOAD" = "true" ] && [ -n "$signing$asc" ]; then
+            echo "::error::Missing secrets in the 'production' environment:$signing$asc (see apps/family/docs/release-setup.md)"
             exit 1
           fi
           if [ -n "$signing" ]; then

@@ -754,3 +754,21 @@ Recorded by the step-0 agent. They are part of the frozen interface; the integra
   the try that consumes the code); no live code (expired, superseded, used, too many tries) → 400 `code_expired`,
   which is new in `ErrorCode`. `turnstileToken` is optional in the type; the worker's validator still returns
   `Required<AuthRequestBody>` and refuses a missing token until package E changes it.
+
+## Integration notes (§6, after A–E merged)
+
+- **A/B seam.** The shell calls `session.unlockedNow()` after the Parents gate; `parentNeeded`, add time and links
+  out use the gate only and never unlock the area. The shell no longer wraps `ParentArea` in its own `PopScope`:
+  both handlers fired on every system back, so back from a parent sub-page closed the whole area. `ParentArea` owns
+  back and idle input. The parent email page's confirm dialog lives in the area's own navigator, so a lock removes
+  it. `test/integration/shell_parent_test.dart` runs the real shell with B's real setup, area, gate, session and
+  auth.
+- **Time engine.** A's rule (only the screen that started the count stops it) matches `TimeEngineImpl`:
+  `startCounting` switches tools without a stop, `stopCounting` stops whatever counts. Covered with the real engine
+  across a tool switch.
+- **By Heart.** `GuestOffer` renders nothing without `onGuest`; `LockedSheet` and `PerekTestApi.onGuest` are
+  optional, and `LearningApp` passes none when guest mode is hidden (no CSS). A fixed child's Home has "Parent? Sign
+  in as parent".
+- **Android subframes:** a CSP from the injected script (02 §8 gotcha 16).
+- **Checks without a device:** `tool/contract_e2e.sh` (built tools in Chromium) and
+  `test/e2e/http_family_api_local_test.dart` (the real client against `wrangler dev`); see `apps/family/README.md`.
