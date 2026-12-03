@@ -32,6 +32,15 @@ Email features (PIN recovery and notices) are on by default. Build without them 
 over both, and run `tool/check_contract_copies.sh` (CI fails on any difference). The Dart mirror is
 `lib/core/contract.dart`, checked against the fixtures in `contract/fixtures/`.
 
+Before a release, or after changing the contract or a tool's family code, run the end-to-end contract check
+(needs `npm ci && npm run build` in `apps/baalpeh` and `apps/cheder-flashcards`, and Playwright's Chromium):
+`tool/contract_e2e.sh`. It exports the real injected scripts from Dart, loads both built tools at their real origins
+in Chromium, and checks `ready`, the settings, late attach and the subframe CSP. It is not part of CI.
+
+The real `HttpFamilyApi` can be run against a local Worker: in `apps/baalpeh`, `npm run dev:api` (no
+`RESEND_API_KEY`, so the codes are only logged), then `TLT_FAMILY_API=http://localhost:8787/api/family/v1
+TLT_FAMILY_LOG=<the wrangler log file> flutter test test/e2e/http_family_api_local_test.dart`.
+
 ## CI and releases
 
 `.github/workflows/family.yml`:
