@@ -11,10 +11,12 @@ import {
   sentEmails,
   sessionSetCookie,
   sha256,
+  testEnv,
   turnstileForms,
   uniqueEmail,
   uniqueIp,
 } from "./helpers";
+import { hmacHex } from "../lib/crypto";
 
 beforeEach(() => {
   mockTurnstile(true);
@@ -116,8 +118,9 @@ describe("POST /api/auth/request", () => {
   it("rejects malformed input and oversize bodies", async () => {
     for (const body of [
       { email: "not-an-email", turnstileToken: "t" },
-      { email: uniqueEmail() },
       { email: uniqueEmail(), turnstileToken: "" },
+      { email: uniqueEmail(), turnstileToken: 42 },
+      { email: uniqueEmail(), turnstileToken: null },
       "just a string",
     ]) {
       const res = await req("/api/auth/request", { body });
@@ -133,6 +136,71 @@ describe("POST /api/auth/request", () => {
     const email = uniqueEmail();
     expect((await requestLogin(`  ${email.toUpperCase()} `)).status).toBe(200);
     expect(lastLogin(email).mail.to).toBe(email);
+  });
+});
+
+describe("POST /api/auth/request, tokenless lane (docs/family-app/02-technical.md §6)", () => {
+  const tokenless = (email: string, ip?: string, as?: "parent") =>
+    req("/api/auth/request", { body: { email, ...(as ? { as } : {}) }, ...(ip ? { ip } : {}) });
+  const rlKey = async (name: string, subject: string) =>
+    `${name}:${(await hmacHex(testEnv.AUTH_SECRET, "rl:" + subject)).slice(0, 32)}`;
+  const count = async (name: string, subject: string) =>
+    (await db.prepare("SELECT count FROM rate_limits WHERE key = ?1").bind(await rlKey(name, subject)).first<{ count: number }>())?.count ?? 0;
+
+  it("signs in without Turnstile and never calls siteverify", async () => {
+    const email = uniqueEmail();
+    const before = turnstileForms.length;
+    const res = await tokenless(email, undefined, "parent");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, expiresInSec: 900 });
+    expect(turnstileForms.length).toBe(before);
+    const { code } = lastLogin(email);
+    expect((await req("/api/auth/verify-code", { body: { email, code, as: "parent" } })).status).toBe(200);
+  });
+
+  it("per email: 3 an hour, then a request with a token still works as before", async () => {
+    const email = uniqueEmail();
+    for (let i = 0; i < 3; i++) expect((await tokenless(email)).status).toBe(200);
+    const fourth = await tokenless(email);
+    expect(fourth.status).toBe(429);
+    expect((await err(fourth)).retryAfterSec).toBeGreaterThan(0);
+    expect((await requestLogin(email)).status).toBe(200);
+  });
+
+  it("per email: 6 a day", async () => {
+    const email = uniqueEmail();
+    for (let i = 0; i < 3; i++) expect((await tokenless(email)).status).toBe(200);
+    await db.prepare("DELETE FROM rate_limits WHERE key = ?1").bind(await rlKey("auth-notoken-email", email)).run();
+    // req-email (5/h) applies on top; clear it too so only the tokenless day bucket is tested.
+    await db.prepare("DELETE FROM rate_limits WHERE key = ?1").bind(await rlKey("req-email", email)).run();
+    for (let i = 0; i < 3; i++) expect((await tokenless(email)).status).toBe(200);
+    await db.prepare("DELETE FROM rate_limits WHERE key = ?1").bind(await rlKey("auth-notoken-email", email)).run();
+    await db.prepare("DELETE FROM rate_limits WHERE key = ?1").bind(await rlKey("req-email", email)).run();
+    expect((await tokenless(email)).status).toBe(429);
+    expect(await count("auth-notoken-email-day", email)).toBe(7);
+  });
+
+  it("per IP: 10 an hour, counted in its own bucket", async () => {
+    const ip = uniqueIp();
+    for (let i = 0; i < 10; i++) expect((await tokenless(uniqueEmail(), ip)).status).toBe(200);
+    expect((await tokenless(uniqueEmail(), ip)).status).toBe(429);
+    expect(await count("auth-notoken-ip", ip)).toBe(10);
+    // Requests with a token don't touch the tokenless buckets.
+    const ip2 = uniqueIp();
+    expect((await requestLogin(uniqueEmail(), ip2)).status).toBe(200);
+    expect(await count("auth-notoken-ip", ip2)).toBe(0);
+  });
+
+  it("a present but invalid token is still refused", async () => {
+    vi.restoreAllMocks();
+    mockTurnstile(false);
+    const res = await req("/api/auth/request", { body: { email: uniqueEmail(), turnstileToken: "bad" } });
+    expect(res.status).toBe(400);
+    expect((await err(res)).error).toBe("turnstile_failed");
+  });
+
+  it("still needs the same Origin", async () => {
+    expect((await req("/api/auth/request", { body: { email: uniqueEmail() }, origin: "https://evil.test" })).status).toBe(403);
   });
 });
 

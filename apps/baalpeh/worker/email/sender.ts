@@ -24,3 +24,10 @@ export function pickSender(env: Pick<Env, "RESEND_API_KEY" | "EMAIL_FROM" | "APP
   if (env.RESEND_API_KEY) return new ResendSender(env.RESEND_API_KEY, env.EMAIL_FROM);
   return new LogSender(isLocalOrigin(env.APP_ORIGIN)); // printSecrets only on localhost
 }
+
+/** The family app's sender: same provider, From FAMILY_EMAIL_FROM (so these don't arrive as "Mishnah Ba'al Peh"). */
+export function pickFamilySender(
+  env: Pick<Env, "RESEND_API_KEY" | "EMAIL_FROM" | "FAMILY_EMAIL_FROM" | "APP_ORIGIN">,
+): EmailSender {
+  return pickSender({ ...env, EMAIL_FROM: env.FAMILY_EMAIL_FROM || env.EMAIL_FROM });
+}

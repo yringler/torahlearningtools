@@ -17,6 +17,7 @@ export default defineProject({
           TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
           TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
           EMAIL_FROM: "Test <login@app.test>",
+          FAMILY_EMAIL_FROM: "Family Test <family@app.test>",
         },
       },
     }),
