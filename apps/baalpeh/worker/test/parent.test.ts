@@ -822,6 +822,9 @@ describe("emails", () => {
     for (const e of all) for (const s of [e.subject, e.text, e.html]) expect(s).not.toMatch(/\b(fun|game|games|play|playing)\b/i);
     expect(all[2]!.text).toContain("Friday, November 6, 2026 at 4:41 PM (America/New_York)");
     expect(all[5]!.text).toContain("Friday, November 6, 2026 at 9:41 PM (UTC)");
+    // Locked, parent mode shows "Email me a reset link", not the keypad with "Forgot PIN?".
+    expect(all[5]!.text).toContain(`then "Email me a reset link"`);
+    expect(all[5]!.text).not.toContain("Forgot PIN?");
     expect(all[0]!.html).toContain("Sign in as parent");
     expect(all[0]!.html).not.toContain("<script");
   });

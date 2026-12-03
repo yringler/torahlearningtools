@@ -16,7 +16,7 @@ export function pinLockedEmail(i: {
   const lines = [
     `Someone typed a wrong parent PIN 5 times, on ${time} (${zone}), ${where}. Device: ${deviceLabel(i.userAgent)}.`,
     "The PIN is locked. Parent mode and test confirmations need a new PIN.",
-    `To choose one, open ${i.appOrigin}, tap "Sign in as parent", then "Forgot PIN?".`,
+    `To choose a new one, open ${i.appOrigin}, tap "Sign in as parent", then "Email me a reset link".`,
   ];
   const text = ["Your parent PIN was locked", "", ...lines.flatMap((l) => [l, ""])].join("\n");
   const html = cardHtml(subject, [{ h: "Your parent PIN was locked" }, ...lines.map((p) => ({ p }))]);
