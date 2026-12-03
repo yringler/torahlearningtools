@@ -5,7 +5,9 @@
  * SyncResponse.verifications and ReciteTask "pre-test"; and for docs/PARENT_MODE.md §5: sign-in scopes, the PARENT
  * constants, the /api/parent/* and /api/pin-reset types, the PIN error codes, byParent on returned rows, and the PIN
  * fields of the perek-test types; and for multi-masechta progress, docs/SERVER_PLAN.md §8.1: ChildSettings.lastMasechta,
- * the optional `masechta` on events and StruggleRow.masechta. Key helpers live in shared/progressKey.ts.)
+ * the optional `masechta` on events and StruggleRow.masechta; and for the family app, docs/family-app/03-plan.md §2.11:
+ * the FAMILY section, the code_expired error code, and AuthRequestBody.turnstileToken made optional for the tokenless
+ * lane. Key helpers live in shared/progressKey.ts.)
  * Environment-neutral: no DOM or Workers types, no runtime imports.
  */
 
@@ -25,7 +27,8 @@ export type ErrorCode =
   | "rate_limited" // 429 (retryAfterSec set)
   | "turnstile_failed" // 400 Turnstile token missing/invalid
   | "invalid_link" // 400 magic link unknown, used, or expired
-  | "invalid_code" // 400 code wrong, or no live request for this email
+  | "invalid_code" // 400 code wrong, or no live request for this email (family routes: code wrong, attemptsLeft set)
+  | "code_expired" // 400 family routes only: no live code (expired, superseded, used, or too many tries); ask again
   | "too_many_attempts" // 400 code locked after MAX_CODE_ATTEMPTS
   | "email_failed" // 502 email provider rejected the send
   | "server_error" // 500
@@ -107,7 +110,10 @@ export type SignInAs = "learner" | "parent";
 /** POST /api/auth/request — always 200 for a well-formed request (no account enumeration). */
 export interface AuthRequestBody {
   email: string;
-  turnstileToken: string;
+  /** Required from the website. Absent only on the tokenless lane (the family app's By Heart, which never loads
+   *  Turnstile), which has its own tight limits (docs/family-app/02-technical.md §6). A present but invalid token
+   *  is still refused with turnstile_failed. */
+  turnstileToken?: string;
   /** Default "learner". "parent" sends the parent sign-in email; its link and code mint a parent session. */
   as?: SignInAs;
 }
@@ -587,4 +593,110 @@ export interface AuditLogResponse {
   entries: AuditEntry[];
   /** Pass as `before` for the next page; null when there are no more. */
   nextBefore: Ms | null;
+}
+
+// ───────────────────────── Family app (docs/family-app/04-parent-auth.md §6) ─────────────────────────
+//
+// Cookieless JSON routes for the family app's optional parent email link, mounted at /api/family/v1. No cookie is
+// read or set, and the Origin check is skipped for /api/family/* (bearer auth, not CSRF-able). Authenticated routes
+// take `Authorization: Bearer <token>` (the token from link/confirm); a missing or unknown token is 401 unauthorized.
+// `tz`: IANA zone for the email's times (display only; UTC when missing or invalid).
+//
+// POST   /api/family/v1/link/start       none   FamilyLinkStartBody → FamilyCodeSentResponse
+// POST   /api/family/v1/link/confirm     none   FamilyLinkConfirmBody → FamilyLinkConfirmResponse
+// POST   /api/family/v1/recover/start    bearer FamilyRecoverStartBody → FamilyCodeSentResponse
+// POST   /api/family/v1/recover/confirm  bearer FamilyRecoverConfirmBody → FamilyOkResponse (the reset notice is sent
+//                                               before the 200; when it can't be sent: 502 email_failed, code kept)
+// POST   /api/family/v1/notices          bearer FamilyNoticeBody → FamilyOkResponse (pin_changed: 502 email_failed when
+//                                               the notice can't be sent; pin_guessing: best effort, always 200)
+// GET    /api/family/v1/device           bearer → FamilyDeviceResponse
+// DELETE /api/family/v1/device           bearer → 204 (the removal email is best effort)
+//
+// Errors (ApiError): 400 bad_request (validation); 400 invalid_code (wrong code, attemptsLeft set; the code is
+// consumed when it reaches 0); 400 code_expired (no live code for this request: expired, superseded, used or too
+// many tries); 401 unauthorized; 429 rate_limited (retryAfterSec); 502 email_failed (nothing was changed).
+
+export const FAMILY = {
+  CODE_LENGTH: 6,
+  CODE_TTL_SEC: 15 * 60,
+  MAX_CODE_ATTEMPTS: 5,
+  /** Device label, after stripping control characters. */
+  LABEL_MAX_LENGTH: 40,
+  /** A device not heard from for this long is deleted by the daily cron. */
+  DEVICE_TTL_SEC: 400 * 24 * 60 * 60,
+} as const;
+
+/** The error codes the family routes return. */
+export type FamilyErrorCode = Extract<
+  ErrorCode,
+  "bad_request" | "unauthorized" | "rate_limited" | "invalid_code" | "code_expired" | "email_failed" | "payload_too_large"
+>;
+
+export type FamilyPlatform = "ios" | "android";
+
+/** POST /api/family/v1/link/start. `installId`: a UUID made by the app on first launch. */
+export interface FamilyLinkStartBody {
+  email: string;
+  installId: string;
+  platform: FamilyPlatform;
+  /** Parent-chosen or the model name, e.g. "Yossi's tablet"; at most FAMILY.LABEL_MAX_LENGTH characters. */
+  label: string;
+}
+
+/** 200 of link/start and recover/start: a code was emailed. */
+export interface FamilyCodeSentResponse {
+  ok: true;
+  /** Masked address, e.g. "y•••@gmail.com". */
+  sentTo: string;
+  expiresInSec: number;
+}
+
+/** POST /api/family/v1/link/confirm. Only the installation that asked can use the code. */
+export interface FamilyLinkConfirmBody {
+  email: string;
+  installId: string;
+  code: string;
+}
+/** 200 of link/confirm. A re-link from the same installId replaces the device (new id, new token). */
+export interface FamilyLinkConfirmResponse {
+  deviceId: string;
+  /** Bearer token; the server stores only its sha256. */
+  token: string;
+  /** The normalized address. */
+  email: string;
+}
+
+/** POST /api/family/v1/recover/start (bearer). The code goes to the device's linked address. */
+export interface FamilyRecoverStartBody {
+  tz?: string;
+}
+
+/** POST /api/family/v1/recover/confirm (bearer). */
+export interface FamilyRecoverConfirmBody {
+  code: string;
+  tz?: string;
+}
+
+/** 200 of recover/confirm and notices. */
+export interface FamilyOkResponse {
+  ok: true;
+}
+
+export type FamilyNoticeKind = "pin_changed" | "pin_guessing";
+
+/** POST /api/family/v1/notices (bearer). pin_guessing: at most one email per device per day. */
+export interface FamilyNoticeBody {
+  kind: FamilyNoticeKind;
+  tz?: string;
+  /** pin_guessing: the wrong tries in a row. */
+  detail?: { wrongTries?: number };
+}
+
+/** GET /api/family/v1/device (bearer). */
+export interface FamilyDeviceResponse {
+  deviceId: string;
+  /** Masked linked address. */
+  sentTo: string;
+  label: string;
+  linkedAt: Ms;
 }

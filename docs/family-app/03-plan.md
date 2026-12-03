@@ -679,3 +679,78 @@ integrator.
 - A web page for managing linked devices.
 - An optional recovery cool-down (`RECOVERY_DELAY_SEC`).
 - Background audio, profiles, stories Tier 1, a progress backup message, and "learning first" rules.
+
+## Step 0 notes (decisions where this plan was open or had to bend)
+
+Recorded by the step-0 agent. They are part of the frozen interface; the integrator changes them.
+
+- **Branch.** Step 0 was committed on the session branch `ccr-a9217061-atjp53`, not `family/step0`. Package branches
+  start from that commit.
+- **Catalog (§2.1).** `catalog` is `final` (an unmodifiable list), not `const`: `Uri` has no const constructor.
+  Added `SettingKey` (the five setting-key strings), `toolKey(id)` and `toolIdFromKey(key)`. `isInAppPage` accepts
+  only `https://torahlearningtools.com` (no `www`, default port, no user info) with path `/privacy`, `/privacy.html`,
+  `/delete-account` or `/delete-account.html`; a query or fragment is fine. `toolForHost` is an exact,
+  case-insensitive host match.
+- **Settings (§2.2).** By Heart's `deviceChild` is stored in `prefs` as the fixed child's id (a string), or null /
+  absent for "ask"; `settingsPayload` builds the contract's `{kind:...}` object. `prefs` keeps only the tool's
+  `settingKeys`; a missing key means the default. `fromJson` is lenient (wrong types → defaults, unknown tools
+  dropped) and does not add missing tools; the store calls `withCatalogUpgrade()` after loading. A missing
+  `catalogVersion` reads as 0. `withCatalogUpgrade()` follows 02 §5.1: once `setupDone`, a missing tool arrives
+  **off** and is added to `newToolsNotice`; before setup it gets its catalog default (setup lets the parent choose).
+  It returns the same instance when nothing changes. Added `copyWith`/`withTool`/`tool()`/`isEnabled`/
+  `enabledTools`, `ByHeartPrefs`/`FlashcardsPrefs` `fromPrefs`/`toPrefs`/`copyWith` (nullable fields take a
+  `() => value` getter), value equality, and `ToolSettings.catalogDefault`. Keys: `family.v1.settings`,
+  `family.v1.usage`, `family.v1.log`, `family.v1.reports` (constants in `lib/core`).
+- **Time (§2.3).** `TimeState.warning` is `0 < secondsLeft <= 120`, so it is false once exhausted; added
+  `TimeState.unlimited`, `warningSeconds`, `addTimeBonus` (15 min) and `dayStartOffset` (4 h). `lastDays(n)` is newest
+  first, today included.
+- **`TimeEngineImpl` takes the settings:** `TimeEngineImpl(TimeSource, SharedPreferencesAsync, SettingsStore)`. §2.8
+  listed only `(TimeSource, prefs)`, but `stateFor` needs the limits; it reads `settings.current`.
+- **`ServerClock`:** `ServerClock(http.Client)` with `Future<DateTime?> serverNow()` (HEAD `serverClockUrl`, parse
+  `Date`; null on any failure, never throws). `Services` gained a `serverClock` field for the shell.
+- **`Services` (§2.8).** A public `const` constructor with all nine fields (widget tests build it from fakes), and
+  `Services.secureStorage` (iOS `first_unlock_this_device`, Android plugin defaults). `production()` order: prefs,
+  secure storage, one `http.Client`, `SystemTimeSource`, the API, `LocalParentAuth.open`, then the log (loaded, and
+  subscribed to `auth.events` through `LogEntry.fromAuthEvent`), settings, time and reports (each loaded), then
+  `ParentSessionImpl` and `PinPadGate`. No network call is awaited at launch: `LocalParentAuth.open` may start the
+  pending-unlink retry without awaiting it.
+- **Stub locations (B owns them; `services.dart` imports these paths):** `lib/settings/prefs_settings_store.dart`,
+  `lib/time/time_engine_impl.dart`, `lib/time/system_time_source.dart`, `lib/time/server_clock.dart`,
+  `lib/auth/local_parent_auth.dart`, `lib/auth/http_family_api.dart`, `lib/auth/offline_family_api.dart`,
+  `lib/parent/parent_session_impl.dart`, `lib/parent/pin_pad_gate.dart`, `lib/log/prefs_change_log.dart`,
+  `lib/reports/prefs_tool_reports.dart`. Constructors work and methods throw `UnimplementedError`, except
+  `SystemTimeSource` and `OfflineFamilyApi` (always throws `Unavailable`), which are trivial and implemented.
+  `LocalParentAuth.open` returns an instance without the wipe yet. The app therefore builds, but fails at launch until
+  B lands.
+- **Parent auth (§2.4).** 04 §7.4's types got `const` constructors with named fields (`PinWrong(wrongInARow:,
+  waitBeforeNext:)`, `InvalidCode(attemptsLeft:)`, ...); the events take `at` positionally
+  (`EmailLinked(at, masked: ...)`). `ParentGate.unlock`'s `reason` is a short sentence the pad shows.
+- **Change log (§2.5).** `LogKind` constants; `LogEntry.fromAuthEvent` (the texts; only "PIN reset by email" is
+  `pinned30Days`); `LogEntry.timeAdded`, which **the shell (A) appends** after the gate and `addBonus`;
+  `isPinnedAt(now)`; JSON with `at` in epoch ms. `PrefsSettingsStore.save` writes kind `settings` entries.
+- **Contract (§2.6).** The Dart mirror is `lib/core/contract.dart` as this plan says (02 §3.2 mentions
+  `lib/contract/contract.dart`). `ToShell` subclasses are `Ready`, `Activity`, `Busy`, `ParentNeeded`, `Children`,
+  `ShellMedia`, each with `toJson()` and value equality. `parse` drops anything malformed or over 64 KiB; trims and
+  cuts display text (activity 200, child names 60), keeps at most 50 children (dropping ones with an empty or
+  over-100-character id) and 32 non-empty `supports` keys (deduplicated); an unknown `parentNeeded` reason reads
+  as `"other"`; extra fields are ignored. Added `timePayload`. Fixtures in `contract/fixtures/`: `init.json`
+  (settings JSON → global data per tool), `to_shell.json` (valid messages with their normalized form, and invalid
+  raw strings) and `from_shell.json`.
+- **Config (§2.7).** `emailFeaturesEnabled` is false on hosts other than iOS/Android (tests inject the flag). Added
+  `serverClockUrl`, `shellPlatform`, `appVersion` (kept equal to pubspec's `version` by hand; no `package_info`
+  dependency) and `userAgentSuffix`.
+- **Plugin (§2.9).** The template's Pigeon scaffolding is kept for A to reuse or replace. The public API stubs throw
+  `UnimplementedError`. The plugin's pubspec depends on `webview_flutter`, `webview_flutter_android` and
+  `webview_flutter_wkwebview` (same ranges as the app) and is `publish_to: none`.
+- **Platform files.** iPhone is portrait only; iPad has all four orientations. `PrivacyInfo.xcprivacy` is a Runner
+  resource in `project.pbxproj`. Without `ANDROID_KEYSTORE_PATH` the release build is unsigned (the template signed
+  it with the debug key); R8/minify stay at Flutter's defaults. The template's `MainActivity` moved to the
+  `com.torahlearningtools.family` package.
+- **Tooling.** `analysis_options.yaml` sets `formatter: page_width: 120` in the app and the plugin; the app's
+  analysis excludes `packages/**` (the plugin is analyzed in its own folder). The whole of `apps/family`, generated
+  Pigeon files included, passes `dart format --set-exit-if-changed .`.
+- **`shared/api.ts` (§2.11).** The `FAMILY` section has the constants, `FamilyErrorCode`, and the bodies and responses
+  of the seven routes (`linkedAt` in epoch ms). Codes: wrong code → 400 `invalid_code` with `attemptsLeft` (0 on
+  the try that consumes the code); no live code (expired, superseded, used, too many tries) → 400 `code_expired`,
+  which is new in `ErrorCode`. `turnstileToken` is optional in the type; the worker's validator still returns
+  `Required<AuthRequestBody>` and refuses a missing token until package E changes it.
