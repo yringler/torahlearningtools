@@ -15,7 +15,7 @@ interface that decision plugs into (§5.4).
 | Settings lifetime | Each tool WebView gets a snapshot of its settings when it is created. Changing settings in the parent area disposes the tool's WebView, so the next open gets fresh settings. |
 | Time | Count foreground seconds of the visible tool using a monotonic clock, in 1 s ticks capped at 2 s each. The day is the local date of (wall time − 4 h). The day never moves backwards. When online, the shell checks the device clock against our own server's `Date` header. Usage is stored in `shared_preferences`. |
 | Parent auth | As decided in `04-parent-auth.md`: **a local 4-digit PIN plus an optional parent email linked to the device**. Emailed 6-digit codes recover the PIN and send change notices. They are served by the baalpeh Worker under `/api/family/v1` (migration 0009). The app codes against the `ParentAuth`/`FamilyApi` interfaces in 04 §7.4. |
-| PIN | PBKDF2-HMAC-SHA256 through `package:cryptography`, 120 000 iterations, a 16-byte salt, the input `"family-pin:"+installId+":"+pin`. Stored in `flutter_secure_storage`, which is wiped on a fresh install (the iOS Keychain survives uninstall). Excluded from Android backup and device transfer. Wrong tries: no delay for 1–4, then 30 s, 1 min, 5 min, 15 min, then 1 h. |
+| PIN | PBKDF2-HMAC-SHA256 through `package:cryptography`, 50 000 iterations (§4), a 16-byte salt, the input `"family-pin:"+installId+":"+pin`. Stored in `flutter_secure_storage`, which is wiped on a fresh install (the iOS Keychain survives uninstall). Excluded from Android backup and device transfer. Wrong tries: no delay for 1–4, then 30 s, 1 min, 5 min, 15 min, then 1 h. |
 | iOS offline | **App-Bound Domains** (`WKAppBoundDomains` plus `limitsNavigationsToAppBoundDomains: true`). Without them, service workers, and with them the offline tools, do not work in WKWebView. |
 | Stores | Kids Category (ages 6–8) on iOS and the Families policy on Play. Submit an early TestFlight build to test guideline 4.2. **No third-party script in the app**: By Heart's sign-in in the shell skips Turnstile and uses a rate-limited tokenless lane (§6). |
 | IDs | `com.torahlearningtools.family` on both platforms. The debug Android build uses the suffix `.debug`. |
@@ -321,8 +321,9 @@ to 14 days for the week summary. It isn't secret, and the child can't reach app 
 `first_unlock_this_device`. The PIN is hashed with pure-Dart PBKDF2 from `package:cryptography`, run in
 `Isolate.run`, and the iteration count is stored per hash. **`cryptography_flutter` is not used**, although 04 §7.2
 suggested native acceleration: it applies the Kotlin Gradle Plugin, and Flutter 3.50 warns that future versions will
-refuse to build such plugins (seen in a scratch build here). The cost on a mid-range phone must be measured. If 120 000
-iterations take over 500 ms, lower the count. A 4-digit PIN can be brute-forced offline whatever the hash, so the real protections are that the child
+refuse to build such plugins (seen in a scratch build here). **50 000 iterations:** 120 000 measured 480 ms on one
+desktop x86 core (AOT), which projects past the 500 ms budget on a mid-range phone; 50 000 measured about 200 ms
+there (≈400–500 ms projected on a phone; confirm on a device). A changed count rehashes on the next right PIN. A 4-digit PIN can be brute-forced offline whatever the hash, so the real protections are that the child
 can't read app storage and the growing delay. **Clock set back during a wait:** if `now < lastWrongAt`, the shell sets
 `lastWrongAt = now`, so the wait starts again (fail closed). v1 uses no boot-uptime API, so there is no
 privacy-manifest reason to declare. Fresh-install wipe: when the `shared_preferences` flag `family.v1.installed`

@@ -367,6 +367,20 @@ describe("notices", () => {
     expect(mine[0]!.text).toContain("(Asia/Jerusalem)");
   });
 
+  it("takes the app's whole-hour tz (Etc/GMT±N) and shows it as UTC±N", async () => {
+    const d = await linked("Tablet");
+    const before = sentEmails.length;
+    const r = await fam("/notices", { token: d.token, body: { kind: "pin_changed", tz: "Etc/GMT-2" } });
+    expect(r.status).toBe(200);
+    const r2 = await fam("/recover/start", { token: d.token, body: { tz: "Etc/GMT+5" } });
+    expect(r2.status).toBe(200);
+    const r3 = await fam("/notices", { token: d.token, body: { kind: "pin_guessing", tz: "Etc/GMT+99", detail: { wrongTries: 5 } } });
+    expect(r3.status).toBe(200);
+    const mine = mailsTo(d.email, before);
+    expect(mine[0]!.text).toContain("(UTC+2)");
+    expect(mine[1]!.text).toContain("(UTC-5)");
+  });
+
   it("pin_changed returns 502 when the send fails", async () => {
     const d = await linked();
     failEmails();

@@ -413,7 +413,7 @@ Work in this order (04 §10): (a) and (b) need no server; (c) is coded against �
   `family.recoveryGrant`, with `installId`.
 - **Fresh-install wipe** inside `open()`: if the prefs flag `family.v1.installed` is missing, delete every
   secure-storage key, make a new `installId`, then set the flag.
-- **PBKDF2-SHA256** with 120 000 iterations stored per hash and the input `"family-pin:"+installId+":"+pin`. Run it
+- **PBKDF2-SHA256** with 120 000 iterations (lowered to 50 000 after measuring; 02 §4, 04 §7.2) stored per hash and the input `"family-pin:"+installId+":"+pin`. Run it
   in `Isolate.run` and measure; if a mid-range phone takes over 500 ms, lower the count. Rehash on the next right PIN.
 - **Throttle:** no wait for tries 1–4, then 30 s, 1 min, 5 min, 15 min, then 1 h. If `now < lastWrongAt`, reset
   `lastWrongAt = now` (fail closed). At 10 in a row: `notice(pin_guessing)`, best effort, at most once a day, and

@@ -196,6 +196,11 @@ describe("family validators", () => {
     expect(validateFamilyRecoverConfirm({ code: "654321", tz: "Europe/London" })).toEqual({ ok: true, value: { code: "654321", tz: "Europe/London" } });
     expect(validateFamilyRecoverConfirm({ code: "654321", tz: "Mars/Base" })).toEqual({ ok: true, value: { code: "654321" } });
     expect(validateFamilyRecoverStart({})).toEqual({ ok: true, value: {} });
+    // The family app sends whole-hour offsets as Etc/GMT±N (inverted sign), or UTC.
+    for (const z of ["Etc/GMT-14", "Etc/GMT-2", "Etc/GMT+5", "Etc/GMT+12", "UTC"]) {
+      expect(validateFamilyRecoverStart({ tz: z }), z).toEqual({ ok: true, value: { tz: z } });
+    }
+    expect(validateFamilyRecoverStart({ tz: "Etc/GMT+99" })).toEqual({ ok: true, value: {} });
     expect(validateFamilyRecoverStart([]).ok).toBe(false);
   });
 

@@ -237,7 +237,10 @@ CREATE TABLE family_codes (
   created_at   INTEGER NOT NULL,
   expires_at   INTEGER NOT NULL,               -- created_at + 15 min
   attempts     INTEGER NOT NULL DEFAULT 0,
-  consumed_at  INTEGER                         -- used, superseded, too many tries, or send failed
+  consumed_at  INTEGER,                        -- used, superseded, too many tries, or send failed
+  -- link: the label and platform sent to /link/start, stored on the device row by /link/confirm (its body has neither)
+  label        TEXT,
+  platform     TEXT CHECK (platform IS NULL OR platform IN ('ios', 'android'))
 );
 CREATE INDEX family_codes_install_purpose ON family_codes (install_id, purpose, created_at);
 CREATE INDEX family_codes_expires ON family_codes (expires_at);
@@ -256,7 +259,7 @@ Each authenticated call updates `last_seen_at` (at most once a day).
 
 | Route | Auth | Behaviour |
 |---|---|---|
-| `POST /link/start {email, installId, platform, label}` | none | Validate (email as `validateAuthRequest` does; `installId` UUID; label ≤ 40 chars, stripped of control chars). Limits. Supersede live `link` codes for this `installId`; insert; send email #1. 200 `{ok, sentTo: maskEmail, expiresInSec}`. Send failure: mark consumed, 502 `email_failed`. |
+| `POST /link/start {email, installId, platform, label}` | none | Validate (email as `validateAuthRequest` does; `installId` UUID; label ≤ 40 chars, stripped of control chars). Limits. Supersede live `link` codes for this `installId`; insert (with `label` and `platform`, which `/link/confirm` copies to the device row); send email #1. 200 `{ok, sentTo: maskEmail, expiresInSec}`. Send failure: mark consumed, 502 `email_failed`. |
 | `POST /link/confirm {email, installId, code}` | none | Newest live `link` code for `(installId, email)`; 5 attempts as in `verify-code`. On success, consume it and upsert `family_devices` by `install_id` (new token, new id). 200 `{deviceId, token, email}`. |
 | `POST /recover/start {tz?}` | bearer | Limits. Supersede live `recover` codes of the device; insert (`email` = the device's); send #2. 200 `{ok, sentTo, expiresInSec}`. |
 | `POST /recover/confirm {code, tz?}` | bearer | Newest live `recover` code of the device, 5 attempts. On a right code: **send #3 first**; on failure 502 `email_failed`, code not consumed. Then consume. 200 `{ok: true}`. |
@@ -268,7 +271,11 @@ Each authenticated call updates `last_seen_at` (at most once a day).
 `Sec-Fetch-Site` test (these routes have no cookies, so CSRF does not apply) and keep the size and JSON checks.
 A test asserts that no family route reads a cookie.
 
-`tz` is validated with `Intl.DateTimeFormat` as in By Heart; missing or invalid means UTC, labelled "UTC".
+`tz` is validated with `Intl.DateTimeFormat` as in By Heart; missing or invalid means UTC, labelled "UTC". The app
+has no IANA zone name without a plugin, so it sends the device's current UTC offset when it is a whole number of
+hours, as `Etc/GMT±N` (POSIX sign, inverted: `Etc/GMT-2` is UTC+2), `UTC` for a zero offset, and no `tz` for a
+half-hour offset (India, parts of Australia) or anything outside −12…+14. Emails show `Etc/GMT±N` as "UTC±N"
+(`zoneLabel` in `worker/email/layout.ts`); a DST change between the request and the email is not reflected.
 
 ### 6.3 Shared contract
 Add the request/response types to `apps/baalpeh/shared/api.ts` under a new `FAMILY` section (additive; `shared/api.ts`
@@ -316,7 +323,7 @@ cron deletes; rate limits.
 ### 7.1 Storage
 - **Secure storage** (`flutter_secure_storage`: iOS Keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`;
   Android EncryptedSharedPreferences / Keystore):
-  - `pin.v1` = `{alg:"pbkdf2-sha256", iterations: 120000, salt: 16 bytes, hash: 32 bytes, setAt}`. The input is
+  - `pin.v1` = `{alg:"pbkdf2-sha256", iterations: 50000, salt: 16 bytes, hash: 32 bytes, setAt}`. The input is
     `"family-pin:" + installId + ":" + pin`.
   - `pin.throttle` = `{wrongInARow, lastWrongAt, lastWrongUptimeMs, lastGuessNoticeAt}`.
   - `family.link` = `{deviceId, token, email, label, recoveryAllowed}`; `family.pendingUnlink` (token only).
@@ -330,9 +337,11 @@ cron deletes; rate limits.
 - `installId`: a random UUID made on first launch, stored with the PIN, wiped with it.
 
 ### 7.2 Hashing
-PBKDF2-HMAC-SHA256 via `package:cryptography` (native-accelerated where available), ~100 ms on a mid-range phone;
-constant-time compare. The iteration count is stored per hash so it can be raised later with a rehash on the next
-right PIN.
+PBKDF2-HMAC-SHA256 via pure-Dart `package:cryptography` in `Isolate.run` (no `cryptography_flutter`: see 02 §4),
+**50 000 iterations**, constant-time compare. 120 000 measured 480 ms on one desktop x86 core (AOT), so on a
+mid-range phone (assumed 2–2.5× slower) it would be over the 500 ms budget; 50 000 measured about 200 ms on that
+core, so roughly 400–500 ms on a phone (`defaultPinIterations` in `lib/auth/pin_hash.dart`; to be confirmed on a real
+device). The iteration count is stored per hash, so a different count rehashes on the next right PIN.
 
 ### 7.3 Local parent log
 Append-only, last 200 entries, shown in the parent area: PIN set/changed/reset by email, email linked/removed,

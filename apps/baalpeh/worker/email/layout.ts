@@ -56,10 +56,20 @@ ${body}${foot}
 export function formatWhen(at: number, tz: string | undefined): { time: string; zone: string } {
   if (tz) {
     try {
-      return { time: new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeStyle: "short", timeZone: tz }).format(at), zone: tz };
+      return { time: new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeStyle: "short", timeZone: tz }).format(at), zone: zoneLabel(tz) };
     } catch {
       // fall through to UTC
     }
   }
   return { time: new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeStyle: "short", timeZone: "UTC" }).format(at), zone: "UTC" };
+}
+
+/**
+ * The zone as shown in an email. The family app sends only whole-hour offsets, as the POSIX names `Etc/GMT±N`, whose
+ * sign is inverted (`Etc/GMT-2` is two hours ahead of UTC): those read as "UTC+2". Other names are shown as given.
+ */
+export function zoneLabel(tz: string): string {
+  const m = /^Etc\/GMT([+-])(\d{1,2})$/.exec(tz);
+  if (!m) return tz;
+  return `UTC${m[1] === "-" ? "+" : "-"}${Number(m[2])}`;
 }
