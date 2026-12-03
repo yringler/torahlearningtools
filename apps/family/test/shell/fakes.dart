@@ -216,6 +216,9 @@ class FakeServerClock implements ServerClock {
   http.Client get client => throw UnsupportedError('FakeServerClock.client');
 
   @override
+  Uri get url => Uri.parse('https://example.invalid/');
+
+  @override
   Future<DateTime?> serverNow() async {
     calls++;
     return answer;

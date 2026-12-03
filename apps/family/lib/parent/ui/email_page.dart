@@ -84,6 +84,8 @@ class _ParentEmailPageState extends State<ParentEmailPage> {
     if (!thenLink) {
       final sure = await showDialog<bool>(
         context: context,
+        // In the parent area's own navigator, so it goes when the area locks.
+        useRootNavigator: false,
         builder: (context) => AlertDialog(
           title: const Text('Remove the parent email?'),
           content: const Text(

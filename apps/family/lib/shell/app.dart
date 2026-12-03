@@ -262,20 +262,13 @@ class ShellRootState extends State<ShellRoot> {
           onParents: _openParents,
         );
       case ShellRoute.parent:
-        return PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && _route == ShellRoute.parent) _leaveParents();
-          },
-          child: Listener(
-            // Any touch keeps the parent area unlocked; 5 minutes without one re-locks it.
-            onPointerDown: (_) => _s.session.touch(),
-            child: widget.deps.parentAreaBuilder(context, _s, _leaveParents, (t) {
-              _s.session.lock();
-              _openTool(t);
-            }),
-          ),
-        );
+        // ParentArea handles system back itself (back inside its own pages first, then it leaves, locked) and
+        // reports idle input with session.touch(). A second PopScope here would also fire on every back and
+        // close the whole area from a sub-page.
+        return widget.deps.parentAreaBuilder(context, _s, _leaveParents, (t) {
+          _s.session.lock();
+          _openTool(t);
+        });
     }
   }
 }
