@@ -29,8 +29,8 @@ export interface PerekTestApi {
   refresh(): void;
   online: boolean;
   devEmail: boolean;
-  /** Open the in-memory guest at this perek ("Continue as a guest"). */
-  onGuest(perek: number): void;
+  /** Open the in-memory guest at this perek ("Continue as a guest"). Absent: no guest offers (guest mode hidden). */
+  onGuest?: ((perek: number) => void) | undefined;
   /** The session expired: the learner sign-in, with the account email filled in. */
   onSignInAgain(): void;
 }
@@ -167,6 +167,10 @@ export function PerekReady({ profile, perek, onPracticeMore, onMap, test, onFini
       </div>
     );
   }
+
+  /** The "Continue as a guest" action at this perek, or undefined when guest mode is hidden (no offer shown). */
+  const onGuest = test.onGuest;
+  const guestAt = (at: number) => (onGuest ? () => onGuest(at) : undefined);
 
   const send = async () => {
     setView({ v: "sending" });
@@ -307,7 +311,7 @@ export function PerekReady({ profile, perek, onPracticeMore, onMap, test, onFini
             {left > 0 ? `You can send it again in ${left} min` : "Didn't get it? Send it again"}
           </button>
         </div>
-        <GuestOffer onGuest={() => test.onGuest(np ?? perek)} />
+        <GuestOffer onGuest={guestAt(np ?? perek)} />
         {view.v === "confirm" && confirmSheet("waiting")}
       </div>
     );
@@ -331,7 +335,7 @@ export function PerekReady({ profile, perek, onPracticeMore, onMap, test, onFini
         <button className="btn secondary" onClick={() => { sayStart.current = Date.now(); setView({ v: "say" }); }}>Say it once by yourself</button>
         <button className="btn ghost-btn" onClick={onPracticeMore}>Practice more first</button>
       </div>
-      {!test.online && <GuestOffer onGuest={() => test.onGuest(np ?? perek)} />}
+      {!test.online && <GuestOffer onGuest={guestAt(np ?? perek)} />}
       {view.v === "confirm" && confirmSheet(view.back)}
     </div>
   );

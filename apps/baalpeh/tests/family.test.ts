@@ -291,3 +291,46 @@ describe("sign-in inside the app", () => {
     expect(JSON.stringify(signInRequestBody("a@b.co", "learner", "ok", "stray"))).toBe('{"email":"a@b.co","as":"learner"}');
   });
 });
+
+describe("guest offers and the fixed child's parent entry (rendered)", () => {
+  it("GuestOffer and the locked sheet show no guest offer without onGuest", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { GuestOffer, LockedSheet } = await import("../src/components/PerekGate");
+    expect(renderToStaticMarkup(createElement(GuestOffer, { onGuest: () => undefined }))).toContain("Continue as a guest");
+    expect(renderToStaticMarkup(createElement(GuestOffer, {}))).toBe("");
+    const sheet = (onGuest?: () => void) => renderToStaticMarkup(createElement(LockedSheet, {
+      perek: 3, frontier: 1, saved: false, testReady: false, onGoFrontier: () => undefined, onClose: () => undefined, ...(onGuest ? { onGuest } : {}),
+    }));
+    expect(sheet(() => undefined)).toContain("guest-offer");
+    expect(sheet()).not.toContain("guest-offer");
+    expect(sheet()).toContain("is waiting for you");
+  });
+
+  it("LearningApp hides guest offers through props, not CSS", () => {
+    const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/LearningApp.tsx"), "utf8");
+    expect(src).not.toContain("display:none");
+    expect(src).not.toContain("<style>");
+  });
+
+  it("Home shows the parent sign-in only when given (the fixed child's Home)", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { MasechtaProvider } = await import("../src/components/MasechtaGate");
+    const { Home } = await import("../src/screens/Home");
+    const { newProfile } = await import("../src/storage");
+    const { DEFAULT_MASECHTA_ID } = await import("../src/data");
+    const noop = () => undefined;
+    const render = (extra: Record<string, unknown>) => renderToStaticMarkup(createElement(MasechtaProvider, { id: DEFAULT_MASECHTA_ID },
+      createElement(Home, {
+        profile: newProfile("Dovi", 0), onStart: noop, onOpenMishnah: noop, onOpenPerek: noop, onChooseMasechta: noop, ...extra,
+      })));
+    expect(render({})).not.toContain("Sign in as parent");
+    expect(render({ onParentSignIn: async () => undefined })).toContain("Parent? Sign in as parent");
+  });
+
+  it("LearningApp passes the parent entry to Home only for a fixed child", () => {
+    const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/LearningApp.tsx"), "utf8");
+    expect(src).toMatch(/fixed\.kind === "child" \? \{ onParentSignIn: \(\) => onParentSignIn\(account\.syncNow\) \} : \{\}/);
+  });
+});

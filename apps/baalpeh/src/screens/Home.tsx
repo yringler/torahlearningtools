@@ -31,6 +31,13 @@ interface Props {
   onOpenMasechta?: (masechta: string) => void;
   /** "📚 Library": read anything, outside learning. */
   onLibrary?: () => void;
+  /**
+   * The family app's "This device is for" one child hides the picker, and with it the picker's "Parent? Sign in as
+   * parent". This puts that same sign-in, discreetly, at the foot of Home. It opens By Heart's own parent mode (its
+   * email sign-in and server PIN); inside the app the sign-in form asks for the native PIN first (parentNeeded), but
+   * the native PIN never unlocks parent mode by itself (docs/family-app/01-concept.md §4.4).
+   */
+  onParentSignIn?: () => Promise<void>;
 }
 
 export interface HomeGate {
@@ -83,8 +90,14 @@ export function nextSubLabel(t: Task): string {
 }
 
 /** "Aa": text size, with a line of the masechta to show it (docs/PARENT_MODE.md §9.3). */
-export function Home({ profile, onStart, onOpenMishnah, onOpenPerek, onBack, onFontScale, gate, onChooseMasechta, others = [], onOpenMasechta, onLibrary }: Props) {
+export function Home({ profile, onStart, onOpenMishnah, onOpenPerek, onBack, onFontScale, gate, onChooseMasechta, others = [], onOpenMasechta, onLibrary, onParentSignIn }: Props) {
   const [sizing, setSizing] = useState(false);
+  const [parentBusy, setParentBusy] = useState(false);
+  const parent = () => {
+    if (!onParentSignIn || parentBusy) return;
+    setParentBusy(true);
+    void onParentSignIn().finally(() => setParentBusy(false));
+  };
   const m = useMasechta();
   const ms = m.shape;
   const PERAKIM = perakimOf(ms);
@@ -189,6 +202,11 @@ export function Home({ profile, onStart, onOpenMishnah, onOpenPerek, onBack, onF
           );
         })}
       </div>
+      {onParentSignIn && (
+        <button className="link-btn parent-link" dir="ltr" disabled={parentBusy} onClick={parent}>
+          {parentBusy ? "Opening parent sign-in…" : "Parent? Sign in as parent"}
+        </button>
+      )}
     </div>
   );
 }

@@ -140,7 +140,9 @@ export const TLT_FAMILY_CONTRACT = 1 as const;
 export type ToolId = "byheart" | "flashcards" | "kidsstories" | "bedtimestories" | "storylibrary";
 
 export interface ByHeartSettings {
-  /** "ask": normal child picker. "fixed": skip the picker; only this child (By Heart child id) can learn here. */
+  /** "ask": normal child picker. "fixed": skip the picker; only this child (By Heart child id) can learn here.
+   *  The fixed child's Home keeps a discreet "Parent? Sign in as parent" (By Heart's own parent sign-in, which in
+   *  the app asks for the native PIN through parentNeeded first; the native PIN alone never opens parent mode). */
   readonly deviceChild: { readonly kind: "ask" } | { readonly kind: "fixed"; readonly childId: string };
   readonly guestAllowed: boolean;
   readonly libraryShown: boolean;

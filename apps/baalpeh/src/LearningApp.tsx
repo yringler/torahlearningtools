@@ -69,9 +69,6 @@ function familyScreen(screen: Screen, fixed: FixedChildView, noGuest: boolean, p
   return { s: "home", id: to.home, m: p ? lastMasechtaOf(p) : DEFAULT_MASECHTA_ID };
 }
 
-/** Guest mode hidden by the family app: hides the gate's "Continue as a guest" offers, which this file doesn't own. */
-const HIDE_GUEST_OFFERS = ".guest-offer{display:none!important}";
-
 /** A verification younger than this is celebrated on Home when it arrives there (older ones are just shown as tested). */
 const CELEBRATE_WITHIN_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -196,8 +193,6 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
   const toList = () => setScreen({ s: "masechtos", id: childId, m, seder: sederIdOf(m) });
   return (
     <MasechtaGate key={m} id={m} onChooseOther={toList}>
-      {/* Guest mode hidden by the family app: the gate's "Continue as a guest" offers (PerekGate's GuestOffer) too. */}
-      {noGuest && <style>{HIDE_GUEST_OFFERS}</style>}
       {masechtaScreen()}
     </MasechtaGate>
   );
@@ -230,7 +225,8 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
       if (perekPhase(profile, ms, v, f) === "test") openTest(f);
       else startSession(startTasks(), home);
     };
-    const toGuest = (perek: number) => { if (!noGuest) setScreen({ s: "guest", start: { masechta: m, perek } }); };
+    // Guest mode hidden by the family app: no "Continue as a guest" offer anywhere (GuestOffer renders nothing).
+    const toGuest = noGuest ? undefined : (perek: number) => setScreen({ s: "guest", start: { masechta: m, perek } });
     const locked = lockedSheet !== null && f !== null && (
       <LockedSheet
         perek={lockedSheet}
@@ -238,7 +234,7 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
         saved={hasProgressIn(profile, ms, lockedSheet)}
         testReady={perekPhase(profile, ms, v, f) === "test"}
         onGoFrontier={goFrontier}
-        onGuest={() => { const perek = lockedSheet; setLockedSheet(null); toGuest(perek); }}
+        onGuest={toGuest && (() => { const perek = lockedSheet; setLockedSheet(null); toGuest(perek); })}
         onClose={() => setLockedSheet(null)}
       />
     );
@@ -276,6 +272,7 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
             others={otherDue(profile, m, today(), verifiedOf)}
             onOpenMasechta={openMasechta}
             {...library()}
+            {...(fixed.kind === "child" ? { onParentSignIn: () => onParentSignIn(account.syncNow) } : {})}
             gate={{
               verified: v,
               sent,
@@ -365,7 +362,7 @@ export function LearningApp({ user, onSignInAgain, onParentSignIn }: Props) {
       refresh,
       online,
       devEmail,
-      onGuest: (perek) => toGuest(perakimOf(ms).includes(perek) ? perek : f ?? 1),
+      onGuest: toGuest && ((perek: number) => toGuest(perakimOf(ms).includes(perek) ? perek : f ?? 1)),
       onSignInAgain,
     };
     return (
