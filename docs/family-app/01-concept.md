@@ -28,7 +28,10 @@ tool can trust it. In a browser the same setting would be a suggestion.
 - **A parental-control suite.** It limits its own tools only. Device downtime, other apps, web filtering and
   install approval stay with Screen Time and Family Link, and the app says so in its parent area. The OS limit on
   the whole app remains the hard outer cap.
-- **A new account system.** v1 has no family-app account and no server of its own. Settings live on the device.
+- **A new account system.** v1 has no family-app account. Settings live on the device. A parent may link an
+  optional email to the device for PIN recovery and change notices. That link isn't an account: there's nothing to
+  sign in to. It is served by By Heart's existing Worker, so the app still has no server of its own (see
+  `04-parent-auth.md`).
 - **A rewrite of the tools.** They stay web apps, deployed as today. The app is a shell around them.
 - **A home for the adult products.** Shaar Hayichud has its own store apps and is not included (see §3.2).
 
@@ -70,17 +73,45 @@ tools), shows the shell's own "needs internet" screen with Try again and Home. T
 
 ### 3.1 Getting in: the parent gate
 
-**A 4-digit PIN the parent chooses at first launch.** First launch is a short setup meant for the parent: an
-adult-check question, choose a PIN, pick the tools, done. After that the Parents button always asks for the PIN.
-The parent area locks again when the parent leaves it or the app goes to the background.
+**A 4-digit PIN the parent chooses at first launch.** First launch is a short setup meant for the parent:
+
+1. An adult-check question.
+2. Choose a PIN.
+3. **"Add a parent email (recommended)"**, which can be skipped. A 6-digit code is emailed and typed in here. If
+   the step is skipped or fails, the parent area offers it later.
+4. Pick the tools, and you're done.
+
+After that the Parents button always asks for the PIN. The parent area locks again when the parent leaves it, when
+the app goes to the background, and after 5 minutes with no input. With an email linked, changing the PIN needs a
+connection: the notice email goes out first, and if it can't be sent, the PIN isn't changed.
 
 Why a PIN and not Apple's usual "solve 14 × 3" gate: that gate keeps a small child from tapping out of the app,
 but an eight-year-old passes it, and here the gate protects time limits the child wants to lift. A PIN also
-satisfies the Kids category rule that links out and purchases sit behind a parental gate. Wrong guesses get a
-growing delay (no permanent lockout, since v1 has no email to recover with).
+satisfies the Kids category rule that links out and purchases sit behind a parental gate.
 
-**Forgot PIN (v1):** there is no account, so the only reset is reinstalling the app, which clears the settings
-and on-device progress. This is stated on the PIN screen. Email recovery arrives with accounts (later).
+**Wrong guesses:**
+- Tries 1–4 have no delay. After that the waits are 30 s, 1 min, 5 min and 15 min, then 1 hour per try.
+- There is never a permanent lockout, so a child can't lock the parent out.
+- After 10 wrong tries in a row, an email goes to the linked address, at most one a day.
+- The parent area shows the streak.
+
+**Forgot PIN (v1):**
+- **With an email linked and "Allow PIN reset by email" on:** the PIN pad offers to email a 6-digit code. The
+  parent types the code on the device and chooses a new PIN. Settings are kept, and the reset is emailed and logged.
+- **Otherwise:** the only reset is reinstalling the app, which clears the settings and on-device progress. The PIN
+  screen says this.
+- **A parent whose child can read that inbox** turns reset-by-email off. Notices still go out.
+
+Details are in `04-parent-auth.md`.
+
+**Change log.** The parent area keeps an append-only log of the last 200 entries. It records:
+- PIN set, changed or reset by email;
+- email linked or removed;
+- reset-by-email switched;
+- wrong-PIN streaks;
+- every settings change (tool on or off, limit changed, time added).
+
+No screen deletes entries. A "PIN reset by email" entry stays on the parent area's front page for 30 days.
 
 ### 3.2 Tools: which ones show
 
@@ -203,6 +234,10 @@ as parent" link, which is safe as it stands. The parent area links to it ("Child
 Heart") so parents aren't left guessing where a setting lives. Sign-in inside the app uses the emailed **code**; the
 emailed link may open in a browser the device has blocked.
 
+The family app's optional email link (§3.1) is a **separate record** from By Heart's account, even when the parent
+uses the same address. Linking an email creates no By Heart account and doesn't touch By Heart's PIN. Removing it
+deletes only the family link. The rule above still holds: the native PIN never unlocks By Heart's parent mode.
+
 ## 5. Multiple children
 
 **v1: no profiles in the shell. One set of settings per device.** Reasons:
@@ -249,12 +284,19 @@ It is still a risk and worth one early TestFlight submission before the web tool
 **Kids category: build to its rules; list in it (ages 6–8) on iOS, and under Play's Families policy.** That is
 where these parents look and it is the standard reviewers will apply to an app for children anyway. It commits us to:
 
-- **No third-party analytics or ads** in the shell or the tools as loaded in the app. A search of this repo found no
-  analytics in By Heart or Flashcards. The one item to settle is Cloudflare Turnstile on By Heart's sign-in (a
-  parent-only step, but a third-party script). The stories sites are outside this repo and need the same check.
+- **No third-party analytics, ads or scripts** in the shell or the tools as loaded in the app. A search of this repo
+  found no analytics in By Heart or Flashcards. Cloudflare Turnstile on By Heart's sign-in does not load inside the
+  app (`02-technical.md` §6). The stories sites are outside this repo and need the same check.
 - **A parental gate before any link out or purchase.** The PIN (§3.1) covers it. The shell blocks by default.
-- **A privacy policy and minimal data.** The shell collects nothing. By Heart's account (a parent's email) is the
-  only personal data, and it already has in-app account deletion, which Apple requires.
+- **A privacy policy and minimal data.** The shell itself collects only one optional item: a parent email, typed
+  behind the PIN, used only for that parent's own PIN recovery and notices. Removing it in the parent area deletes
+  it from the server. Nothing about the child is sent. By Heart's account (a parent's email) is the other personal
+  data, and it already has in-app account deletion, which Apple requires.
+- **Review risk, 5.1.4(a):** kids apps "may ask for … parental contact information only for the purpose of
+  complying with these statutes". A strict reviewer could read the recovery email as outside that. Mitigations: the
+  email is optional, behind the gate, and explained in the review notes, and email features can be switched off per
+  platform at build time. If review objects, iOS can ship without them (reinstall to reset) and Android is
+  unaffected.
 - **No purchases in v1.** By Heart's about text (reachable from sign-in and guest mode) mentions a possible future subscription; inside the iOS app that
   wording must go, and a real subscription would have to be an in-app purchase behind the gate.
 
@@ -265,6 +307,8 @@ where these parents look and it is the standard reviewers will apply to an app f
 - iOS and Android app, fixed catalog: By Heart, Cheder Flashcards, Kids' Stories, Bedtime Stories, Story Library (off).
 - Native home, Home button and time display over every tool, native offline and time's-up screens.
 - Parent PIN; per-tool on/off; per-tool daily minutes and a daily total; "add 15 minutes".
+- Optional parent email linked to the device: PIN recovery by emailed code, and change notices.
+- The parent-area change log.
 - Contract Tier 1 in By Heart (fixed child, guest on/off, library on/off) and Flashcards (lists open, lock mix).
 - Minutes-per-tool summary on the device.
 - Existing Android apps untouched.
@@ -273,7 +317,8 @@ where these parents look and it is the standard reviewers will apply to an app f
 
 - "Learning first" rules; schedules if parents still ask after using OS downtime.
 - Child profiles with separate storage.
-- A family account: settings and summary across devices, remote changes from the parent's phone, PIN recovery by email.
+- A family account (on By Heart's account record): settings and summary across devices, remote changes from the
+  parent's phone.
 - Stories tools on Tier 1; Flashcards "test before moving on"; richer activity in the summary.
 - Illustrated Stories of Tzaddikim, when permitted.
 
@@ -281,12 +326,16 @@ where these parents look and it is the standard reviewers will apply to an app f
 
 1. **Kids category on iOS: yes?** It is a one-way door in practice (stricter review of every update, the Turnstile
    question below). Recommended yes; the alternative is the Education category built to the same rules.
-2. **Turnstile on By Heart sign-in inside the app:** drop it there (the shell can vouch for the request some other
-   way), keep it and argue it is parent-only, or move sign-in behind the native PIN? Needs your call before review.
+2. **Turnstile on By Heart sign-in inside the app** (proposed in `02-technical.md` §6, needs your sign-off): no
+   Turnstile in the app. Sign-in sits behind the native PIN. The server accepts a request without a Turnstile token
+   but holds it to tight rate limits, the same as `04-parent-auth.md` uses for the family routes. Do you accept
+   that trade-off?
 3. **The stories sites:** they are yours but not in this repo. Can they take contract work for v1, or do they ship
    as Tier 0 (on/off and time only)? Is their audio on the same host?
 4. **Story Library:** in the catalog but off, as proposed, or left out with Shaar Hayichud?
-5. **PIN recovery by reinstall** in v1: acceptable, or is email recovery (and so some account) needed from day one?
+5. **PIN recovery by email** (settled in `04-parent-auth.md`), with two choices left:
+   - **Reset by email on or off by default** once an email is linked? Recommended: on.
+   - **A recovery cool-down:** none, or a wait of N hours between asking for a code and using it? Recommended: none.
 6. **Flashcards progress** for children moving from the Android app: build an export/import, or accept a fresh start?
 7. **Name and listing:** "Torah Learning Tools", or a child-facing name? One new Play app id for the family app
    is assumed; the two existing ids never change.

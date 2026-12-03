@@ -14,9 +14,10 @@ interface that decision plugs into (§5.4).
 | Contract transport | **A frozen `window.TLTFamily` global, injected at document start** by the native plugin. The page sends messages with `TLTFamily.post()`, and the shell sends `tltfamily` DOM events. A UA suffix is only a hint. No query parameters, cookies or headers. |
 | Settings lifetime | Each tool WebView gets a snapshot of its settings when it is created. Changing settings in the parent area disposes the tool's WebView, so the next open gets fresh settings. |
 | Time | Count foreground seconds of the visible tool using a monotonic clock, in 1 s ticks capped at 2 s each. The day is the local date of (wall time − 4 h). The day never moves backwards. When online, the shell checks the device clock against our own server's `Date` header. Usage is stored in `shared_preferences`. |
-| PIN | PBKDF2-HMAC-SHA256 with a 16-byte salt, stored in `flutter_secure_storage`. The keychain is wiped on first run so that a reinstall really resets the PIN. Wrong guesses get a growing delay. It sits behind an abstract `ParentAuth`. |
+| Parent auth | As decided in `04-parent-auth.md`: **a local 4-digit PIN plus an optional parent email linked to the device**. Emailed 6-digit codes recover the PIN and send change notices. They are served by the baalpeh Worker under `/api/family/v1` (migration 0009). The app codes against the `ParentAuth`/`FamilyApi` interfaces in 04 §7.4. |
+| PIN | PBKDF2-HMAC-SHA256 through `package:cryptography`, 120 000 iterations, a 16-byte salt, the input `"family-pin:"+installId+":"+pin`. Stored in `flutter_secure_storage`, which is wiped on a fresh install (the iOS Keychain survives uninstall). Excluded from Android backup and device transfer. Wrong tries: no delay for 1–4, then 30 s, 1 min, 5 min, 15 min, then 1 h. |
 | iOS offline | **App-Bound Domains** (`WKAppBoundDomains` plus `limitsNavigationsToAppBoundDomains: true`). Without them, service workers, and with them the offline tools, do not work in WKWebView. |
-| Stores | Kids Category (ages 6–8) on iOS and the Families policy on Play. Submit an early TestFlight build to test guideline 4.2. Turnstile loads only after the native PIN. |
+| Stores | Kids Category (ages 6–8) on iOS and the Families policy on Play. Submit an early TestFlight build to test guideline 4.2. **No third-party script in the app**: By Heart's sign-in in the shell skips Turnstile and uses a rate-limited tokenless lane (§6). |
 | IDs | `com.torahlearningtools.family` on both platforms. The debug Android build uses the suffix `.debug`. |
 
 ## 1. Framework
@@ -26,7 +27,7 @@ storage, plus one WebView. Research found no blocker.
 
 - `webview_flutter` 4.14.1 resolves against the local SDK (Flutter 3.50.1, Dart 3.14). I checked this with
   `flutter pub add` in a scratch project, together with `flutter_secure_storage` 11.2.0, `shared_preferences`
-  2.5.6, `url_launcher` 6.3.3 and `crypto` 3.0.8. It supports Android SDK 24+ and iOS 13+
+  2.5.6, `url_launcher` 6.3.3, `cryptography` 2.9.0 and `http` 1.6.0. It supports Android SDK 24+ and iOS 13+
   ([pub.dev](https://pub.dev/packages/webview_flutter)).
 - The one gap is a document-start user script, which neither the app-facing API nor the platform controllers expose
   ([AndroidWebViewController](https://pub.dev/documentation/webview_flutter_android/latest/webview_flutter_android/AndroidWebViewController-class.html),
@@ -241,7 +242,8 @@ and the link gate natively (§3.5), and the media observer works on any page.
   premise (`01-concept.md` §1).
 - **Never trusted by a server:** the global and the UA suffix. Outside the app, anyone can define
   `window.TLTFamily` in a browser console or forge the UA. **No server may grant anything because a request "comes
-  from the family app"**: no skipped Turnstile, no relaxed verification. Settings only ever narrow what a page
+  from the family app"**: no relaxed verification, and no Turnstile skip based on the UA or the global. The tokenless
+  sign-in lane in §6 is open to anyone and limited for everyone. Settings only ever narrow what a page
   shows, and they are trustworthy only because the page that reads them runs inside the shell.
 - **Never trusted by the shell:** anything a page posts. Any script in the page can call `post`, including a
   compromised dependency. The shell accepts messages only from the tool's own origin and the main frame (the plugin
@@ -259,7 +261,7 @@ legal pages `torahlearningtools.com/privacy` and `/delete-account`, as in the An
 1. **Main frame on an allowed host or `inAppPages`** → navigate.
 2. **Main frame on another catalog tool's host** → `prevent`. If that tool is enabled, switch to it. Otherwise show
    the "Ask a parent to turn this on" screen.
-3. **Subframe**: allow only `challenges.cloudflare.com` (By Heart's Turnstile). Prevent everything else.
+3. **Subframe** off the tool's host → `prevent`. There are no exceptions: Turnstile doesn't load in the app (§6).
 4. **Anything else** (other sites, `mailto:`, `intent:`) → `prevent`, show the PIN pad, then
    `url_launcher.launchUrl(mode: externalApplication)`.
 
@@ -312,13 +314,22 @@ minutes" adds 900 s of bonus to whichever limit is exhausted (both, if both are)
 `{maxWallSeen, serverOffsetMs, days: {"2026-12-03": {tools: {id: secs}, total: secs, bonus: {...}}}}`, pruned
 to 14 days for the week summary. It isn't secret, and the child can't reach app storage.
 
-**PIN storage.** The PIN goes in `flutter_secure_storage` (Keychain / Android Keystore-backed): `pbkdf2-sha256`, 16
-random bytes of salt, 60 000 iterations (about 50 ms on a mid-range phone; measure), and a constant-time compare.
-A 4-digit PIN can be brute-forced offline whatever the hash, so the real protections are that the child can't read
-app storage and the growing delay. The delay is 0 s for wrong tries 1–3, then 30 s, 1 min, 2 min, 5 min, and then
-15 min for each one after. It is stored in secure storage with a wall-clock deadline and the never-backwards rule.
-**`shared_preferences` is not used for the PIN.** On Android `android:allowBackup="false"`, so neither the settings
-nor the Keystore-encrypted values come back from a restore on another device, where the key can't decrypt them.
+**PIN storage** follows `04-parent-auth.md` §7.1–7.2. The keys `pin.v1`, `pin.throttle`, `family.link`,
+`family.pendingUnlink` and `family.recoveryGrant` live in `flutter_secure_storage`, with the iOS accessibility
+`first_unlock_this_device`. The PIN is hashed with pure-Dart PBKDF2 from `package:cryptography`, run in
+`Isolate.run`, and the iteration count is stored per hash. **`cryptography_flutter` is not used**, although 04 §7.2
+suggested native acceleration: it applies the Kotlin Gradle Plugin, and Flutter 3.50 warns that future versions will
+refuse to build such plugins (seen in a scratch build here). The cost on a mid-range phone must be measured. If 120 000
+iterations take over 500 ms, lower the count. A 4-digit PIN can be brute-forced offline whatever the hash, so the real protections are that the child
+can't read app storage and the growing delay. **Clock set back during a wait:** if `now < lastWrongAt`, the shell sets
+`lastWrongAt = now`, so the wait starts again (fail closed). v1 uses no boot-uptime API, so there is no
+privacy-manifest reason to declare. Fresh-install wipe: when the `shared_preferences` flag `family.v1.installed`
+is missing, every secure-storage key is deleted before anything else reads them, and a new `installId` is
+generated. **Android:** `android:allowBackup="false"` **and** `android:dataExtractionRules` excluding everything
+for both `cloud-backup` and `device-transfer`. On Android 12+, `allowBackup=false` alone still allows
+device-to-device transfer
+([Android docs](https://developer.android.com/identity/data/autobackup): "specifying `android:allowBackup=\"false\"` disables cloud-based backup and restore … but doesn't disable device-to-device transfers"). Otherwise an
+old PIN hash or link token comes back on a new device, or Keystore-encrypted values fail to decrypt.
 
 ## 5. Settings model and parent auth
 
@@ -357,10 +368,20 @@ When `onWebResourceError` has `isForMainFrame`, the shell's "needs internet" scr
 their tiles always show the offline screen while connectivity is known to be down. Use `onWebResourceError` instead
 of adding `connectivity_plus`.
 
-### 5.4 `ParentAuth` (pluggable)
+### 5.4 `ParentAuth` and `FamilyApi`
 
-The parent gate is an interface. v1 ships `LocalPinParentAuth` (above). An account or email-backed implementation
-from `04-parent-auth.md` replaces it later without touching the UI. The signatures are in `03-plan.md` §2.
+The interfaces are exactly those of `04-parent-auth.md` §7.4, frozen in step 0 of `03-plan.md`. v1 ships:
+- `LocalParentAuth`: the PIN, the throttle, the change log events, and the link, recovery and notice logic. It sits
+  on a `FamilyApi`.
+- `HttpFamilyApi`: `https://byheart.torahlearningtools.com/api/family/v1`, bearer token, JSON, a 10 s timeout. Errors
+  map to `ParentAuthError` (502 `email_failed` → `EmailNotSent`, 429 → `RateLimited`, 401 → `NotLinked`, network →
+  `Unavailable`).
+- `OfflineFamilyApi`, which always throws `Unavailable`. It is used when `emailFeaturesEnabled` is false.
+
+`emailFeaturesEnabled` is a compile-time constant per platform: `--dart-define=FAMILY_EMAIL_IOS=true|false` and
+`FAMILY_EMAIL_ANDROID`, both true by default. If review objects to the email under 5.1.4(a), iOS can ship without it.
+`ParentSession` (unlocked state, re-lock on background or after 5 min idle) is separate. `ParentAuth` holds no
+unlocked state.
 
 ## 6. App Store and Play policy
 
@@ -384,20 +405,32 @@ from `04-parent-auth.md` replaces it later without touching the UI. The signatur
   so we comply. Target audience is 6–8 (plus 9–12). New apps must target API 36
   ([target API](https://support.google.com/googleplay/android-developer/answer/11926878)). The developer account
   predates Nov 2023, so the 12-tester closed test is not required (`docs/android-play-setup.md`).
-- **Turnstile** (By Heart sign-in) is a Cloudflare bot check that collects device signals. Strictly, that is "device
-  information to third parties". **Recommendation:** in the app, By Heart sends `parentNeeded{reason:"signIn"}`
-  before rendering any sign-in form, and the Turnstile script loads only after `parentResult{ok:true}`. It is then a
-  parent-only step behind the parental gate, which is exactly the area 1.3 allows. Declare it in the privacy label
-  (see below). If review still objects, the fallback is a no-Turnstile sign-in path for the app with stricter
-  per-IP/per-email rate limits on the server. This doesn't rely on trusting the client (§3.3), because the limits
-  apply to anyone who omits the token. This interacts with `04-parent-auth.md`, so the owner decides.
-- **Privacy nutrition label / Data safety.** The shell collects nothing and has no network calls except a HEAD to our
-  own site. The web content counts as the app's, though, so declare what By Heart already declares on Play: Email
-  address and Name (child nickname, optional), both linked and used for App Functionality. Product interaction
-  (learning progress), linked, App Functionality. Device ID / other diagnostics for fraud prevention (Turnstile and
-  the session UA), which Apple counts under App Functionality. No tracking. Privacy policy:
-  `https://torahlearningtools.com/privacy`. It needs a paragraph on the family app ("settings and usage stay on the
-  device").
+- **Turnstile: decided in line with 04 ("no third-party script in the Kids app").** Turnstile is a Cloudflare bot
+  check that collects device signals, which is strictly "device information to third parties". Inside the shell:
+  - By Heart never loads it.
+  - Every sign-in form first sends `parentNeeded{reason:"signIn"}` and renders only after `parentResult{ok:true}`.
+    Sign-in is therefore a parent step behind the gate.
+  - The form then omits `turnstileToken`.
+
+  On the server, `POST /api/auth/request` accepts a missing token on a **tokenless lane** with the same tight limits
+  04 §6.4 uses for `/link/start`: per IP 10/h; per email 3/h and 6/24 h (new buckets `auth-notoken-ip`,
+  `auth-notoken-email`, `auth-notoken-email-day`), on top of the existing limits. A present but invalid token
+  still fails. This doesn't trust the client (§3.3): anyone may use the lane, but nobody gets more than those
+  limits from it, which is the abuse level 04 already accepts for the family routes. It needs the owner's sign-off,
+  because `AuthRequest.turnstileToken` becomes optional in `shared/api.ts`.
+- **Privacy nutrition label / Data safety.**
+  - The shell's network calls: a HEAD to our own site, and the optional family link (04 §9). The link collects a
+    parent email and a device label, linked to the user, for App Functionality, not tracking, and deletable in the
+    app.
+  - The web content counts as the app's, so also declare what By Heart already declares on Play: Email address and
+    Name (child nickname, optional), both linked and used for App Functionality. Product interaction (learning
+    progress), linked, App Functionality. Device ID / other diagnostics for fraud prevention (the session UA and
+    hashed IP), which Apple counts under App Functionality. No tracking.
+  - Privacy policy `https://torahlearningtools.com/privacy` needs a family-app paragraph: settings and usage stay on
+    the device; the parent email (optional) is used for PIN recovery and notices; the device name; kept until removed
+    or after 400 days without contact.
+- **Apple 4.8** doesn't apply (our own emailed code, not third-party login), and in-app removal of the email covers
+  5.1.1(v) (04 §9).
 - **Purchases.** None. By Heart's `PricingNote` ("may have a small yearly charge…") must be hidden inside the shell
   (`01-concept.md` §7). The same goes for `AndroidAppSection` (a Play link, which is an outbound store badge).
 - **SDK floor.** App Store uploads must be built with Xcode 26 / the iOS 26 SDK since 2026-04-28
@@ -450,7 +483,7 @@ from `04-parent-auth.md` replaces it later without touching the UI. The signatur
     `npm test`/`npm run build` must still pass.
   - **Needs a device (manual checklist in `apps/family/docs/device-checklist.md`):** document-start injection
     really runs before page scripts, service worker and offline on iOS with App-Bound Domains, ITP storage
-    survival, audio autoplay between tracks, keep-awake, back gesture, Turnstile iframe, `url_launcher`, keychain
+    survival, audio autoplay between tracks, keep-awake, back gesture, no Turnstile request in the app, `url_launcher`, keychain
     wipe after reinstall, and lifecycle on screen lock.
   - **Verifiable in this container:** Flutter 3.50.1, Java 21 and an Android SDK (platform 36, build-tools 36) are
     present at `/opt/android-sdk`. So `flutter analyze`, `flutter test` and `flutter build apk --debug` (which
@@ -468,7 +501,7 @@ from `04-parent-auth.md` replaces it later without touching the UI. The signatur
    is present, user scripts, `evaluateJavaScript`, message handlers and cookie APIs only work on those domains
    ([WebKit](https://webkit.org/blog/10882/app-bound-domains/),
    [forum](https://developer.apple.com/forums/thread/770366), [Median](https://docs.median.co/docs/service-workers)).
-   Our list is the 5 tool hosts, `torahlearningtools.com` and `challenges.cloudflare.com`. A WebKit report says a
+   Our list is the 5 tool hosts and `torahlearningtools.com`. A WebKit report says a
    view can run at most 3 service workers ([bug 227531](https://bugs.webkit.org/show_bug.cgi?id=227531)). We have 2
    today, and the story sites may add more, so verify this on a device.
 2. **`webview_flutter` JS channels leak to every frame** on Android (`addJavascriptInterface`) and report no origin.
@@ -485,16 +518,18 @@ from `04-parent-auth.md` replaces it later without touching the UI. The signatur
    ([WebKit bug](https://bugs.webkit.org/show_bug.cgi?id=211775), [Apple forum](https://developer.apple.com/forums/thread/651138)).
    Test on a device. If it bites, the later fix is a contract message that backs up tool progress into native
    storage.
-6. **Android `allowBackup`** must be false. Otherwise restored encrypted secure-storage values fail to decrypt, and
-   settings appear on a device the parent never set up.
+6. **Android backup and device transfer:** set `allowBackup="false"` **and** `dataExtractionRules` that exclude
+   everything, because Android 12+ device transfer ignores `allowBackup`. Otherwise an old PIN hash or link token, or
+   settings, appear on a device the parent never set up, or Keystore-encrypted values fail to decrypt.
 7. **SPA navigations don't hit `onNavigationRequest`.** Use `onUrlChange` for state (back button, time pushes).
    Host checks still hold, because pushState can't change the origin.
 8. **Predictive back (targetSdk 36) never calls `onBackPressed`.** Use `PopScope(canPop: false)`, then `canGoBack()`
    → `goBack()`, else go to Home. On iOS, allow WK swipe gestures inside the tool, and Home is the shell's button.
 9. **iOS autoplay:** the default `mediaTypesRequiringUserAction` blocks Bedtime Stories' next track. Set it to `{}`
    and `allowsInlineMediaPlayback: true`.
-10. **Turnstile is a subframe** on `challenges.cloudflare.com`. A strict "same host only" rule breaks By Heart's
-    sign-in. Allow that subframe, and nothing else.
+10. **No Turnstile in the app**, so there is no subframe to allow. The navigation policy blocks every subframe off
+    the tool's host. If By Heart in the shell ever renders the Turnstile widget (an old cached SPA), it fails closed:
+    sign-in shows the bot-check error. The fix is to update the SPA, not to open the subframe.
 11. **Never trust the global server-side** (§3.3). The UA suffix and `window.TLTFamily` are trivially forged
     outside the app.
 12. **Settings snapshots are per WebView.** Dispose the tool's WebView when its settings change. Don't try to swap
@@ -503,3 +538,7 @@ from `04-parent-auth.md` replaces it later without touching the UI. The signatur
     the isolate and changing the clock would otherwise grant or eat time.
 14. **The template now uses `material_ui` and `FlutterImplicitEngineDelegate`.** Register the in-app plugin through
     `pubspec.yaml` (a path dependency), not by editing `AppDelegate`.
+15. **Plugins that apply the Kotlin Gradle Plugin** (for example `cryptography_flutter`) build with a deprecation
+    warning on Flutter 3.50, and future versions will fail to build them. Our own plugin must use Built-in Kotlin,
+    which the 3.50 plugin template does. Check `flutter build apk` output for the warning whenever a dependency is
+    added.
