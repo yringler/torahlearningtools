@@ -1,0 +1,12 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    # The plugin is its own package with its own analysis options (`flutter analyze` there).
+    - packages/**
+
+formatter:
+  page_width: 120

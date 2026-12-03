@@ -1,0 +1,11 @@
+{
+  "about": "Shell → page `tltfamily` event details (FromShell), as the Dart fromShell* functions build them.",
+  "time-limited": { "type": "time", "time": { "secondsLeft": 754, "warning": false } },
+  "time-warning": { "type": "time", "time": { "secondsLeft": 90, "warning": true } },
+  "time-exhausted": { "type": "time", "time": { "secondsLeft": 0, "warning": false } },
+  "time-unlimited": { "type": "time", "time": { "secondsLeft": null, "warning": false } },
+  "stopping": { "type": "stopping" },
+  "parentResult-ok": { "type": "parentResult", "ok": true },
+  "parentResult-refused": { "type": "parentResult", "ok": false },
+  "attached": { "type": "attached" }
+}

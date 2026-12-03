@@ -1,0 +1,373 @@
+// FROZEN in step 0 (docs/family-app/03-plan.md §2.2). Ask the integrator to change it.
+//
+// The settings model, stored as JSON under the shared_preferences key `family.v1.settings`
+// (docs/family-app/02-technical.md §5.1):
+//
+// { "schema": 1, "catalogVersion": 1, "setupDone": true,
+//   "profiles": { "default": {
+//     "dailyTotalMinutes": null,
+//     "tools": { "flashcards": { "enabled": true, "dailyMinutes": 20, "prefs": { "listsOpenUpTo": 3, "lockMix": true } } } } },
+//   "newToolsNotice": [] }
+//
+// `prefs` holds only the Tier-1 keys of ToolInfo.settingKeys; a missing key means the default. By Heart's
+// `deviceChild` is stored as the fixed child's id (a string), or null / absent for "ask".
+
+import 'package:flutter/foundation.dart';
+
+import 'catalog.dart';
+
+/// shared_preferences key of the settings JSON.
+const String settingsPrefsKey = 'family.v1.settings';
+
+/// Current schema of the settings JSON.
+const int settingsSchema = 1;
+
+/// catalog.dart's catalogVersion (the field of the same name shadows it inside FamilySettings).
+const int _currentCatalogVersion = catalogVersion;
+
+/// The only profile in v1.
+const String defaultProfileKey = 'default';
+
+/// By Heart's Tier-1 settings. Defaults: null (the child picker), true, true.
+@immutable
+class ByHeartPrefs {
+  const ByHeartPrefs({this.fixedChildId, this.guestAllowed = true, this.libraryShown = true});
+
+  /// null: the normal child picker ("ask"). Otherwise the By Heart child id that learns on this device.
+  final String? fixedChildId;
+  final bool guestAllowed;
+  final bool libraryShown;
+
+  factory ByHeartPrefs.fromPrefs(Map<String, Object?> p) {
+    final child = p[SettingKey.deviceChild];
+    final guest = p[SettingKey.guestAllowed];
+    final library = p[SettingKey.libraryShown];
+    return ByHeartPrefs(
+      fixedChildId: child is String && child.isNotEmpty ? child : null,
+      guestAllowed: guest is bool ? guest : true,
+      libraryShown: library is bool ? library : true,
+    );
+  }
+
+  /// The `ToolSettings.prefs` map for these values.
+  Map<String, Object?> toPrefs() => {
+    SettingKey.deviceChild: fixedChildId,
+    SettingKey.guestAllowed: guestAllowed,
+    SettingKey.libraryShown: libraryShown,
+  };
+
+  ByHeartPrefs copyWith({ValueGetter<String?>? fixedChildId, bool? guestAllowed, bool? libraryShown}) => ByHeartPrefs(
+    fixedChildId: fixedChildId != null ? fixedChildId() : this.fixedChildId,
+    guestAllowed: guestAllowed ?? this.guestAllowed,
+    libraryShown: libraryShown ?? this.libraryShown,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ByHeartPrefs &&
+      other.fixedChildId == fixedChildId &&
+      other.guestAllowed == guestAllowed &&
+      other.libraryShown == libraryShown;
+
+  @override
+  int get hashCode => Object.hash(fixedChildId, guestAllowed, libraryShown);
+
+  @override
+  String toString() =>
+      'ByHeartPrefs(fixedChildId: $fixedChildId, guestAllowed: $guestAllowed, libraryShown: $libraryShown)';
+}
+
+/// Cheder Flashcards' Tier-1 settings. Defaults: null (all lists open), false.
+@immutable
+class FlashcardsPrefs {
+  const FlashcardsPrefs({this.listsOpenUpTo, this.lockMix = false});
+
+  /// Highest Word List number that is open; null = all open. Always >= 1 when set.
+  final int? listsOpenUpTo;
+
+  /// Hide "New mix" on list tests.
+  final bool lockMix;
+
+  factory FlashcardsPrefs.fromPrefs(Map<String, Object?> p) {
+    final upTo = p[SettingKey.listsOpenUpTo];
+    final lock = p[SettingKey.lockMix];
+    return FlashcardsPrefs(
+      listsOpenUpTo: upTo is num && upTo >= 1 && upTo.toInt() == upTo ? upTo.toInt() : null,
+      lockMix: lock is bool ? lock : false,
+    );
+  }
+
+  Map<String, Object?> toPrefs() => {SettingKey.listsOpenUpTo: listsOpenUpTo, SettingKey.lockMix: lockMix};
+
+  FlashcardsPrefs copyWith({ValueGetter<int?>? listsOpenUpTo, bool? lockMix}) => FlashcardsPrefs(
+    listsOpenUpTo: listsOpenUpTo != null ? listsOpenUpTo() : this.listsOpenUpTo,
+    lockMix: lockMix ?? this.lockMix,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is FlashcardsPrefs && other.listsOpenUpTo == listsOpenUpTo && other.lockMix == lockMix;
+
+  @override
+  int get hashCode => Object.hash(listsOpenUpTo, lockMix);
+
+  @override
+  String toString() => 'FlashcardsPrefs(listsOpenUpTo: $listsOpenUpTo, lockMix: $lockMix)';
+}
+
+/// One tool's settings in a profile.
+@immutable
+class ToolSettings {
+  const ToolSettings({required this.enabled, this.dailyMinutes, this.prefs = const {}});
+
+  final bool enabled;
+
+  /// null = no per-tool limit. Always >= 1 when set.
+  final int? dailyMinutes;
+
+  /// Tier-1 values by setting key (ToolInfo.settingKeys). Missing key = default. Unmodifiable.
+  final Map<String, Object?> prefs;
+
+  /// The catalog default for [id]: on/off as the catalog says, no limit, default prefs.
+  factory ToolSettings.catalogDefault(ToolId id) => ToolSettings(enabled: toolInfo(id).defaultEnabled);
+
+  ToolSettings copyWith({bool? enabled, ValueGetter<int?>? dailyMinutes, Map<String, Object?>? prefs}) => ToolSettings(
+    enabled: enabled ?? this.enabled,
+    dailyMinutes: dailyMinutes != null ? dailyMinutes() : this.dailyMinutes,
+    prefs: prefs != null ? Map.unmodifiable(prefs) : this.prefs,
+  );
+
+  Map<String, Object?> toJson() => {'enabled': enabled, 'dailyMinutes': dailyMinutes, 'prefs': Map.of(prefs)};
+
+  /// Lenient: wrong types fall back to [fallback]'s values (or the defaults). Only keys of [id]'s
+  /// ToolInfo.settingKeys are kept in prefs.
+  factory ToolSettings.fromJson(ToolId id, Object? j) {
+    final fallback = ToolSettings.catalogDefault(id);
+    if (j is! Map) return fallback;
+    final enabled = j['enabled'];
+    final minutes = j['dailyMinutes'];
+    final rawPrefs = j['prefs'];
+    final keys = toolInfo(id).settingKeys;
+    return ToolSettings(
+      enabled: enabled is bool ? enabled : fallback.enabled,
+      dailyMinutes: _positiveInt(minutes),
+      prefs: Map.unmodifiable(<String, Object?>{
+        if (rawPrefs is Map)
+          for (final e in rawPrefs.entries)
+            if (e.key is String && keys.contains(e.key)) e.key as String: e.value,
+      }),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ToolSettings &&
+      other.enabled == enabled &&
+      other.dailyMinutes == dailyMinutes &&
+      mapEquals(other.prefs, prefs);
+
+  @override
+  int get hashCode =>
+      Object.hash(enabled, dailyMinutes, Object.hashAllUnordered(prefs.entries.map((e) => (e.key, e.value))));
+
+  @override
+  String toString() => 'ToolSettings(enabled: $enabled, dailyMinutes: $dailyMinutes, prefs: $prefs)';
+}
+
+/// One child profile. v1 has only `profiles.default`.
+@immutable
+class ProfileSettings {
+  const ProfileSettings({this.dailyTotalMinutes, required this.tools});
+
+  /// null = no daily total. Always >= 1 when set.
+  final int? dailyTotalMinutes;
+
+  /// Every catalog tool, after FamilySettings.withCatalogUpgrade. Unmodifiable.
+  final Map<ToolId, ToolSettings> tools;
+
+  /// The settings of [id]; the catalog default when it is missing.
+  ToolSettings tool(ToolId id) => tools[id] ?? ToolSettings.catalogDefault(id);
+
+  ProfileSettings copyWith({ValueGetter<int?>? dailyTotalMinutes, Map<ToolId, ToolSettings>? tools}) => ProfileSettings(
+    dailyTotalMinutes: dailyTotalMinutes != null ? dailyTotalMinutes() : this.dailyTotalMinutes,
+    tools: tools != null ? Map.unmodifiable(tools) : this.tools,
+  );
+
+  ProfileSettings withTool(ToolId id, ToolSettings t) => copyWith(tools: {...tools, id: t});
+
+  Map<String, Object?> toJson() => {
+    'dailyTotalMinutes': dailyTotalMinutes,
+    'tools': {
+      for (final id in ToolId.values)
+        if (tools[id] != null) toolKey(id): tools[id]!.toJson(),
+    },
+  };
+
+  /// Unknown tool keys (from a newer app) are dropped.
+  factory ProfileSettings.fromJson(Object? j) {
+    if (j is! Map) return const ProfileSettings(tools: {});
+    final rawTools = j['tools'];
+    final tools = <ToolId, ToolSettings>{};
+    if (rawTools is Map) {
+      for (final e in rawTools.entries) {
+        final id = e.key is String ? toolIdFromKey(e.key as String) : null;
+        if (id != null) tools[id] = ToolSettings.fromJson(id, e.value);
+      }
+    }
+    return ProfileSettings(dailyTotalMinutes: _positiveInt(j['dailyTotalMinutes']), tools: Map.unmodifiable(tools));
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProfileSettings && other.dailyTotalMinutes == dailyTotalMinutes && mapEquals(other.tools, tools);
+
+  @override
+  int get hashCode =>
+      Object.hash(dailyTotalMinutes, Object.hashAllUnordered(tools.entries.map((e) => (e.key, e.value))));
+
+  @override
+  String toString() => 'ProfileSettings(dailyTotalMinutes: $dailyTotalMinutes, tools: $tools)';
+}
+
+/// Everything the parent sets. Immutable; SettingsStore.save replaces it as a whole.
+@immutable
+class FamilySettings {
+  const FamilySettings({
+    this.schema = settingsSchema,
+    this.catalogVersion = 0,
+    this.setupDone = false,
+    required this.profile,
+    this.newToolsNotice = const [],
+  });
+
+  final int schema;
+
+  /// The catalogVersion these settings were last upgraded to (0 = never).
+  final int catalogVersion;
+  final bool setupDone;
+
+  /// Stored under profiles.default.
+  final ProfileSettings profile;
+
+  /// Tools that arrived (switched off) with an app update after setup; the parent area shows them once and
+  /// clears the list.
+  final List<ToolId> newToolsNotice;
+
+  /// A fresh install: every catalog tool at its catalog default, no limits, setup not done.
+  factory FamilySettings.initial() => FamilySettings(
+    catalogVersion: _currentCatalogVersion,
+    profile: ProfileSettings(
+      tools: Map.unmodifiable({for (final t in catalog) t.id: ToolSettings.catalogDefault(t.id)}),
+    ),
+  );
+
+  /// Adds every catalog tool missing from [profile]. When [setupDone] the new tool arrives switched off and is
+  /// added to [newToolsNotice]; before setup is done it gets its catalog default (the parent chooses tools in
+  /// setup anyway). Also sets [catalogVersion] to the current one. Returns `this` when nothing changes.
+  FamilySettings withCatalogUpgrade() {
+    final missing = [
+      for (final t in catalog)
+        if (!profile.tools.containsKey(t.id)) t.id,
+    ];
+    if (missing.isEmpty && catalogVersion == _currentCatalogVersion) return this;
+    final tools = {...profile.tools};
+    for (final id in missing) {
+      tools[id] = setupDone ? const ToolSettings(enabled: false) : ToolSettings.catalogDefault(id);
+    }
+    return copyWith(
+      catalogVersion: _currentCatalogVersion,
+      profile: profile.copyWith(tools: tools),
+      newToolsNotice: setupDone ? [...newToolsNotice, ...missing.where((id) => !newToolsNotice.contains(id))] : null,
+    );
+  }
+
+  ByHeartPrefs get byHeart => ByHeartPrefs.fromPrefs(profile.tool(ToolId.byheart).prefs);
+  FlashcardsPrefs get flashcards => FlashcardsPrefs.fromPrefs(profile.tool(ToolId.flashcards).prefs);
+
+  /// Shorthands for the default profile.
+  ToolSettings tool(ToolId id) => profile.tool(id);
+  bool isEnabled(ToolId id) => profile.tool(id).enabled;
+  List<ToolId> get enabledTools => [
+    for (final t in catalog)
+      if (isEnabled(t.id)) t.id,
+  ];
+
+  FamilySettings copyWith({
+    int? catalogVersion,
+    bool? setupDone,
+    ProfileSettings? profile,
+    List<ToolId>? newToolsNotice,
+  }) => FamilySettings(
+    schema: schema,
+    catalogVersion: catalogVersion ?? this.catalogVersion,
+    setupDone: setupDone ?? this.setupDone,
+    profile: profile ?? this.profile,
+    newToolsNotice: newToolsNotice != null ? List.unmodifiable(newToolsNotice) : this.newToolsNotice,
+  );
+
+  /// Replaces one tool's settings in the default profile.
+  FamilySettings withTool(ToolId id, ToolSettings t) => copyWith(profile: profile.withTool(id, t));
+
+  Map<String, Object?> toJson() => {
+    'schema': schema,
+    'catalogVersion': catalogVersion,
+    'setupDone': setupDone,
+    'profiles': {defaultProfileKey: profile.toJson()},
+    'newToolsNotice': [for (final id in newToolsNotice) toolKey(id)],
+  };
+
+  /// Lenient: wrong or missing fields fall back to defaults, unknown tools are dropped. Does NOT add missing
+  /// catalog tools: call [withCatalogUpgrade] after loading.
+  factory FamilySettings.fromJson(Map<String, Object?> j) {
+    final schema = j['schema'];
+    final version = j['catalogVersion'];
+    final setupDone = j['setupDone'];
+    final profiles = j['profiles'];
+    final notice = j['newToolsNotice'];
+    return FamilySettings(
+      schema: schema is int ? schema : settingsSchema,
+      catalogVersion: version is int ? version : 0,
+      setupDone: setupDone is bool ? setupDone : false,
+      profile: ProfileSettings.fromJson(profiles is Map ? profiles[defaultProfileKey] : null),
+      newToolsNotice: List.unmodifiable(<ToolId>{
+        if (notice is List)
+          for (final k in notice)
+            if (k is String && toolIdFromKey(k) != null) toolIdFromKey(k)!,
+      }),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FamilySettings &&
+      other.schema == schema &&
+      other.catalogVersion == catalogVersion &&
+      other.setupDone == setupDone &&
+      other.profile == profile &&
+      listEquals(other.newToolsNotice, newToolsNotice);
+
+  @override
+  int get hashCode => Object.hash(schema, catalogVersion, setupDone, profile, Object.hashAll(newToolsNotice));
+
+  @override
+  String toString() =>
+      'FamilySettings(schema: $schema, catalogVersion: $catalogVersion, setupDone: $setupDone, profile: $profile, '
+      'newToolsNotice: $newToolsNotice)';
+}
+
+/// The settings store. Implemented by PrefsSettingsStore (package B).
+abstract interface class SettingsStore {
+  /// The loaded settings (FamilySettings.initial() before [load]).
+  FamilySettings get current;
+
+  /// Emits each saved value.
+  Stream<FamilySettings> get changes;
+
+  /// Reads `family.v1.settings` (initial when absent or unreadable) and applies withCatalogUpgrade.
+  Future<void> load();
+
+  /// Persists [next], emits it on [changes], and appends a settings-change entry to the ChangeLog.
+  Future<void> save(FamilySettings next);
+}
+
+int? _positiveInt(Object? v) => v is num && v >= 1 && v.toInt() == v ? v.toInt() : null;
