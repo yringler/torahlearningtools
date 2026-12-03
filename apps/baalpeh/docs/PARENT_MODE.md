@@ -546,7 +546,7 @@ All use the `loginEmail.ts` card layout and colours, with an HTML and a text ver
 - Body:
   - "Someone typed a wrong parent PIN 5 times, on {time} ({tz or UTC}), {in parent mode | on a perek test page}. Device: {device}."
   - "The PIN is locked. Parent mode and test confirmations need a new PIN."
-  - "To choose one, open {APP_ORIGIN}, tap "Sign in as parent", then "Forgot PIN?"."
+  - "To choose a new one, open {APP_ORIGIN}, tap "Sign in as parent", then "Email me a reset link"." (Locked, parent mode shows that button instead of the keypad and its "Forgot PIN?" key.)
 
 The tz for this email is the zone the client last sent with a PIN action, or UTC; the server does not store it. Use UTC unless the request carried `tz`.
 
