@@ -423,6 +423,10 @@ main { flex: 1; padding-bottom: 2.5rem; }
   font-size: 1.3rem;
   margin: 2rem 0 0.5rem;
 }
+.legal h3 {
+  font-size: 1.05rem;
+  margin: 1.5rem 0 0.4rem;
+}
 .legal .updated { color: var(--muted); margin: 0 0 1.5rem; }
 .legal a { color: var(--brand); }
 .legal ul, .legal ol { padding-inline-start: 1.4rem; }
