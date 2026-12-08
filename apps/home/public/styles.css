@@ -27,6 +27,13 @@
   --bedtime-gold: #f4c56a;
   --library: #85581a;
   --library-soft: #f6ecd9;
+  --mymissions: #b2591a;
+  --mymissions-soft: #fbeadb;
+  --sheets: #2c6e72;
+  --sheets-soft: #dff0f0;
+  --beta: #8a5a00;
+  --beta-soft: #fff1cc;
+  --beta-line: #edd38a;
 
   --kids-panel: #f8ecd6;
   --kids-panel-line: #eedab6;
@@ -65,6 +72,13 @@
     --bedtime-soft: #1f2340;
     --library: #e0b46a;
     --library-soft: #33281a;
+    --mymissions: #f3b07a;
+    --mymissions-soft: #3a2618;
+    --sheets: #85cfd3;
+    --sheets-soft: #18302f;
+    --beta: #f2cd73;
+    --beta-soft: #2f2614;
+    --beta-line: #5a4720;
     /* --bedtime-night and --bedtime-gold stay the same in dark mode. */
 
     --kids-panel: #221d17;
@@ -186,6 +200,8 @@ main { flex: 1; padding-bottom: 2.5rem; }
 .card--stories { --accent: var(--stories); --accent-soft: var(--stories-soft); }
 .card--bedtime { --accent: var(--bedtime); --accent-soft: var(--bedtime-soft); }
 .card--library { --accent: var(--library); --accent-soft: var(--library-soft); }
+.card--mymissions { --accent: var(--mymissions); --accent-soft: var(--mymissions-soft); }
+.card--sheets { --accent: var(--sheets); --accent-soft: var(--sheets-soft); }
 .card--bedtime .card-hebrew,
 .card--bedtime .card-cta { color: var(--bedtime-gold); background: var(--bedtime-night); }
 
@@ -333,6 +349,46 @@ main { flex: 1; padding-bottom: 2.5rem; }
   color: var(--muted);
 }
 .archive-note a { color: var(--brand); }
+
+/* Tzivos Hashem missions: beta, unofficial */
+.badge {
+  display: inline-block;
+  vertical-align: middle;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  color: var(--beta);
+  background: var(--beta-soft);
+  border: 1px solid var(--beta-line);
+}
+.beta-note {
+  max-width: 38rem;
+  margin: 0 auto 1.75rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 14px;
+  background: var(--beta-soft);
+  border: 1px solid var(--beta-line);
+  font-size: 0.95rem;
+}
+.beta-note strong { color: var(--beta); }
+.beta-note a { color: var(--brand); }
+.card-tag {
+  align-self: flex-start;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  color: var(--beta);
+  background: var(--beta-soft);
+  border: 1px solid var(--beta-line);
+  margin-bottom: 0.9rem;
+}
 
 /* Footer */
 .footer {
