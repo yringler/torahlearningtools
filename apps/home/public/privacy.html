@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy Policy · Torah Learning Tools</title>
-  <meta name="description" content="Privacy policy for Torah Learning Tools: Mishnah Ba'al Peh (By Heart) and Word Quiz (Cheder Flashcards) on the web and on Android, and the Torah Learning Tools family app for iPhone, iPad and Android.">
+  <meta name="description" content="Privacy policy for Torah Learning Tools: Mishnah Ba'al Peh (By Heart) and Word Quiz (Cheder Flashcards) on the web and on Android, the Torah Learning Tools family app for iPhone, iPad and Android, and the beta Tzivos Hashem mission helpers My Missions and Mission Sheets.">
   <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -12,7 +12,7 @@
   <main class="wrap legal">
     <a class="back" href="/">&larr; Torah Learning Tools</a>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: December 3, 2026</p>
+    <p class="updated">Last updated: December 8, 2026</p>
 
     <p>
       This policy covers the apps published by Yehuda Ringler under the name Torah Learning Tools:
@@ -21,6 +21,7 @@
       <li><b>Mishnah Ba'al Peh</b> (By Heart, <bdi lang="he">משנה בעל פה</bdi>): the website <a href="https://byheart.torahlearningtools.com/">byheart.torahlearningtools.com</a> and its Android app.</li>
       <li><b>Word Quiz</b> (Cheder Flashcards): the website <a href="https://chederflashcards.torahlearningtools.com/">chederflashcards.torahlearningtools.com</a> and its Android app.</li>
       <li><b>Torah Learning Tools</b>, the family app for iPhone, iPad and Android, which shows these tools inside one app with a parent area and time limits.</li>
+      <li><b>My Missions</b> (<a href="https://kids.torahlearningtools.com/">kids.torahlearningtools.com</a>) and <b>Mission Sheets</b> (<a href="https://missions.torahlearningtools.com/">missions.torahlearningtools.com</a>), unofficial helpers for the weekly Tzivos Hashem missions. They are in beta. See <a href="#missions">their own section</a>.</li>
       <li>This website, <a href="https://torahlearningtools.com/">torahlearningtools.com</a>.</li>
     </ul>
     <p>
@@ -30,6 +31,12 @@
     <p>
       In short: we collect as little as we can and never sell it. There are no ads and no
       analytics or tracking tools, and nothing is shared for advertising.
+    </p>
+    <p>
+      The Tzivos Hashem mission helpers work differently from our other apps: they sign in to
+      tzivoshashem.com for you, so they keep your password for that site (encrypted), and Mission
+      Sheets can send photos of mission sheets to an AI service to read them. Please read
+      <a href="#missions">their section</a> before using them.
     </p>
 
     <h2>Word Quiz (Cheder Flashcards)</h2>
@@ -97,13 +104,148 @@
       parent enters the PIN before anyone can sign in.
     </p>
 
+    <h2 id="missions">Tzivos Hashem mission helpers: My Missions and Mission Sheets (beta)</h2>
+    <p>
+      <b>My Missions</b> lets children tick off their weekly Tzivos Hashem missions on a phone or
+      tablet. <b>Mission Sheets</b> lets a parent print the missions as a paper sheet, photograph it
+      after the children fill it in, and save the result after checking it. Both save the missions on
+      <a href="https://tzivoshashem.com/">tzivoshashem.com</a>, using the family's own account there.
+    </p>
+    <p>
+      The two sites share one account. A parent signs in with an emailed link, then connects the
+      family's tzivoshashem.com account once. The sign-in is shared between the two sites, so
+      signing in on one signs you in on the other.
+    </p>
+
+    <h3>Beta, unofficial, no warranty</h3>
+    <p>
+      These sites are <b>new and not yet fully tested</b>. They can make mistakes: a mission may not be
+      saved, may be saved on the wrong day, or a photo may be read wrongly. <b>Please check your
+      children's missions on tzivoshashem.com</b>, especially before any deadline that matters to you.
+      The sites are provided free and "as is", without any warranty, and we can't promise they will
+      keep working: they may stop working if tzivoshashem.com changes.
+    </p>
+    <p>
+      They are <b>not made by, endorsed by or affiliated with Tzivos Hashem</b>. We use the name only to
+      say which site they work with. Questions about missions, prizes or ranks belong with Tzivos
+      Hashem. Problems with these helpers belong with us.
+    </p>
+    <p>
+      Using tzivoshashem.com through a helper like this is your own choice. The helpers act in your
+      account with your password, so to tzivoshashem.com everything they do looks like you did it. It
+      is up to you to make sure this is allowed under tzivoshashem.com's terms. If you're not sure,
+      don't connect your account.
+    </p>
+
+    <h3>What we store on our server</h3>
+    <ul>
+      <li><b>Your email address.</b> It must be the email address you use as your tzivoshashem.com username. We use it to send sign-in links and to identify the account. We don't send marketing emails.</li>
+      <li><b>Your tzivoshashem.com password, encrypted</b> (see the next section).</li>
+      <li><b>Sign-in records</b>: a session record with the IP address and the browser description (user agent) of the device that signed in. A session ends 30 days after it was last used, or when you sign out. Pending sign-in links are stored as a one-way hash with the email address and expire after 10 minutes.</li>
+      <li><b>Counters that limit use</b>: how many AI reads the account used each day (Mission Sheets), and rate-limit counters stored under the account, the email address or the IP address, to prevent abuse.</li>
+      <li><b>Sheet layouts</b> (Mission Sheets): when a sheet is printed, we keep a description of its layout, meaning the week's mission names and where the boxes are, so the photo can be read later. It contains no names or other information about your family.</li>
+    </ul>
+    <p>
+      We don't store your children's names, their missions, the marks they make or any photos.
+    </p>
+
+    <h3>Your tzivoshashem.com password</h3>
+    <p>
+      To show and save missions, the sites have to sign in to tzivoshashem.com as you, so they need
+      your password there. When you connect, we check it once by signing in to tzivoshashem.com, and
+      then store it encrypted (AES-256-GCM). The encryption keys are kept as server secrets, separate
+      from the database. Because the sites must be able to sign in for you, our server can decrypt the
+      password. It is used only to sign in to tzivoshashem.com when you use the sites, never for
+      anything else. It is never shown again and is kept out of our logs.
+    </p>
+    <p>
+      Once connected, the sites can, in your tzivoshashem.com account: read your children's details
+      (name, Hebrew name, grade, rank) and their missions, and save missions. They only work with
+      children on your own account. My Missions only adds: it never un-ticks a mission or lowers a
+      number. Mission Sheets saves only after you review the changes and confirm them, and it removes
+      a mark only if you allow it.
+    </p>
+    <p>
+      <b>To remove the password:</b> in Mission Sheets, open <b>Settings</b> and tap <b>Disconnect
+      Tzivos Hashem</b>. This deletes the saved password right away, for both sites, and your account
+      stays. Changing your password on tzivoshashem.com also makes the saved copy useless.
+    </p>
+
+    <h3>What passes through without being stored</h3>
+    <ul>
+      <li>Your children's details and missions come from tzivoshashem.com each time they are needed. Our server keeps them in memory for a few minutes at most, to avoid asking the site again on every tap, and doesn't write them to the database. Printed sheets show your children's names.</li>
+      <li>The missions a child taps in My Missions, and the changes you confirm in Mission Sheets, are sent to tzivoshashem.com and saved there, in your account.</li>
+      <li>My Missions sends the device's date and time zone with each request, so it knows which day it is. It doesn't store them.</li>
+      <li>Requests to tzivoshashem.com may go through a small relay that we run on Google Cloud, because tzivoshashem.com blocks requests coming straight from our host. The relay passes each request on as it comes, including your password when signing in, and stores nothing. Between our server and the relay the requests are encrypted on top of HTTPS, and the relay logs no contents.</li>
+    </ul>
+
+    <h3>Photos (Mission Sheets)</h3>
+    <p>
+      Photos of sheets are read in your browser, on your own device. For our printed sheet, only small
+      cut-outs of the handwritten number boxes, with the week's mission names, are sent to
+      <b>Anthropic's Claude API</b> to read the numbers. If you use the <b>Official sheet</b> option, the
+      whole photo (made smaller first) is sent to Anthropic with the week's mission list. That photo
+      may show your child's name and handwriting, so please photograph only the sheet.
+    </p>
+    <p>
+      We don't keep the photos or the cut-outs. Anthropic processes them for us as a service provider,
+      under its commercial terms, which don't allow it to train its models on them. It may keep them
+      for a limited time under its own policies. The number of AI reads is limited per account each
+      day. You can always type the numbers in yourself instead.
+    </p>
+
+    <h3>On your device</h3>
+    <p>
+      Both sites set a sign-in cookie. It is set for torahlearningtools.com so the two sites can share
+      it, and it is used only for signing in. My Missions also keeps, in the browser's local storage:
+      which child was used last, each child's color, the sound and language settings, where to pick
+      up after signing in, and marks not yet sent (only numbers that identify the child and mission,
+      no names). <b>Sign out</b> in the My Missions parent area clears all of it. Mission Sheets keeps
+      nothing else on the device.
+    </p>
+
+    <h3>Children</h3>
+    <p>
+      My Missions is made for children, including children under 13, to use on a parent's phone or
+      tablet after a parent sets it up. The account belongs to the parent: only a parent signs in,
+      with the parent's own email address, and connects the family's tzivoshashem.com account.
+      Once a parent has set it up, the children's screens have no place to type text. Children see their first name, rank and missions,
+      which come from the parent's tzivoshashem.com account. What they do in the site is which
+      missions they tick and the numbers they enter, and this goes to tzivoshashem.com and is not kept
+      by us. The parent area (sign out, links to disconnect or delete the account) is behind a press
+      and hold and a number to type. That keeps small children out but is not a security lock.
+    </p>
+    <p>
+      Mission Sheets is for parents. Children fill in the paper sheet, and the parent takes the photo.
+    </p>
+    <p>
+      A parent can stop all of this at any time: disconnect the tzivoshashem.com account, delete the
+      account (below), or sign out on the device.
+    </p>
+
+    <h3>How long we keep it, and deleting it</h3>
+    <p>
+      We keep the account until you delete it. To delete it, open Mission Sheets, go to
+      <b>Settings &rarr; Delete my account</b> and type DELETE. My Missions has no delete button of
+      its own, but it uses the same account, so this deletes it for both sites. See
+      <a href="/delete-account#missions">how to delete your account</a> for what is removed. Nothing
+      changes on tzivoshashem.com: your children's missions there stay as they are.
+    </p>
+
     <h2>Who processes the data</h2>
     <ul>
-      <li><b>Cloudflare</b> hosts all the websites and stores account data (Cloudflare Workers and D1). Like any web host, Cloudflare processes IP addresses and request details to deliver the pages and protect against attacks. It keeps short-lived request logs. <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</li>
-      <li><b>Resend</b> sends Mishnah Ba'al Peh's sign-in emails and the family app's PIN emails, so it receives the email address and the email's contents. <a href="https://resend.com/legal/privacy-policy">Resend's privacy policy</a>.</li>
+      <li><b>Cloudflare</b> hosts all the websites and stores account data (Cloudflare Workers, D1 and, for Mission Sheets' sheet layouts, Workers KV). Like any web host, Cloudflare processes IP addresses and request details to deliver the pages and protect against attacks. It keeps short-lived request logs. <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</li>
+      <li><b>Resend</b> sends the sign-in emails of Mishnah Ba'al Peh, My Missions and Mission Sheets, and the family app's PIN emails, so it receives the email address and the email's contents. <a href="https://resend.com/legal/privacy-policy">Resend's privacy policy</a>.</li>
+      <li><b>Anthropic</b> reads photos of mission sheets for Mission Sheets (see <a href="#missions">Photos</a>), so it receives those photos or cut-outs of them. <a href="https://www.anthropic.com/legal/privacy">Anthropic's privacy policy</a>.</li>
+      <li><b>Google Cloud</b> runs the small relay that Mission Sheets and My Missions may use to reach tzivoshashem.com. It passes requests on and stores nothing.</li>
       <li><b>Google Fonts</b> supplies the fonts on the torahlearningtools.com home page, so Google receives the visitor's IP address when the page loads. The two apps don't use Google Fonts.</li>
       <li><b>Google Play</b> delivers the Android apps, and Apple's <b>App Store</b> delivers the family app on iPhone and iPad. Google's and Apple's own policies cover what their stores collect.</li>
     </ul>
+    <p>
+      <b>tzivoshashem.com</b> is not our service provider. When you connect your account there, My
+      Missions and Mission Sheets send your password and your children's missions to tzivoshashem.com
+      because you asked them to. Tzivos Hashem's own policies cover what it does with them.
+    </p>
     <p>
       We don't sell, rent or share personal information with anyone else, except where the law
       requires it.
@@ -115,22 +257,28 @@
       information at all. In the family app, only a parent, behind the PIN, can add an email address. In Mishnah Ba'al Peh, only a parent can create an account (with the
       parent's own email address). The parent decides what goes in each child's profile and can
       edit or delete it at any time. We don't knowingly collect personal information directly from
-      children. If you think a child has given us personal information, email us and we'll delete it.
+      children. My Missions is used by children, but the account is the parent's and the site stores
+      nothing about the child on our server; see <a href="#missions">its section</a> for exactly what
+      it handles. If you think a child has given us personal information, email us and we'll delete it.
     </p>
 
     <h2>Keeping it safe</h2>
     <p>
-      All connections use HTTPS. Sign-in links and codes expire after 15 minutes and work once. We
-      store only hashes of session tokens and sign-in codes, never the tokens themselves. Access to
-      the data is limited to the developer.
+      All connections use HTTPS. In Mishnah Ba'al Peh and the family app, sign-in links and codes
+      expire after 15 minutes and work once, and we store only hashes of session tokens and sign-in
+      codes, never the tokens themselves. In My Missions and Mission Sheets, sign-in links expire
+      after 10 minutes and work once, and we store only a hash of the link; the tzivoshashem.com
+      password is encrypted as described <a href="#missions">above</a>. Passwords, cookies and page
+      contents are kept out of our error logs. Access to the data is limited to the developer.
     </p>
 
     <h2>How long we keep it, and deleting it</h2>
     <p>
-      Account data is kept until you delete the account. You can delete a child's profile or the
-      whole account at any time. See <a href="/delete-account">how to delete your account</a>.
-      Deleting the account removes the email address, every child's profile and all progress from
-      our database right away. Copies in Cloudflare's automatic database backups expire within
+      Account data is kept until you delete the account. In Mishnah Ba'al Peh you can delete a child's
+      profile or the whole account at any time. My Missions and Mission Sheets have one shared account,
+      deleted from Mission Sheets (see <a href="#missions">their section</a>). See <a href="/delete-account">how to delete your account</a>.
+      Deleting a Mishnah Ba'al Peh account removes the email address, every child's profile and all
+      progress from our database right away. Copies in Cloudflare's automatic database backups expire within
       30 days.
     </p>
 
