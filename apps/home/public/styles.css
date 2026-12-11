@@ -27,6 +27,10 @@
   --bedtime-gold: #f4c56a;
   --library: #85581a;
   --library-soft: #f6ecd9;
+  --shiurim: #34557d;
+  --shiurim-soft: #e2eaf4;
+  --collections: #5b671c;
+  --collections-soft: #eef1dc;
   --mymissions: #b2591a;
   --mymissions-soft: #fbeadb;
   --sheets: #2c6e72;
@@ -72,6 +76,10 @@
     --bedtime-soft: #1f2340;
     --library: #e0b46a;
     --library-soft: #33281a;
+    --shiurim: #a3bfe3;
+    --shiurim-soft: #1c2636;
+    --collections: #c8d27e;
+    --collections-soft: #282c17;
     --mymissions: #f3b07a;
     --mymissions-soft: #3a2618;
     --sheets: #85cfd3;
@@ -200,6 +208,8 @@ main { flex: 1; padding-bottom: 2.5rem; }
 .card--stories { --accent: var(--stories); --accent-soft: var(--stories-soft); }
 .card--bedtime { --accent: var(--bedtime); --accent-soft: var(--bedtime-soft); }
 .card--library { --accent: var(--library); --accent-soft: var(--library-soft); }
+.card--shiurim { --accent: var(--shiurim); --accent-soft: var(--shiurim-soft); }
+.card--collections { --accent: var(--collections); --accent-soft: var(--collections-soft); }
 .card--mymissions { --accent: var(--mymissions); --accent-soft: var(--mymissions-soft); }
 .card--sheets { --accent: var(--sheets); --accent-soft: var(--sheets-soft); }
 .card--bedtime .card-hebrew,
