@@ -38,14 +38,14 @@ String buildInjectedScript(
   String version = appVersion,
   bool attachedEvent = false,
 }) {
-  final origin = toolInfo(tool).origin;
+  final origins = toolInfo(tool).origins.toList();
   final data = initPayload(tool, s, platform: platform, version: version);
   return '''
 (function () {
   'use strict';
-  var ORIGIN = ${jsLiteral(origin)};
-  // Only the tool's own origin, only the main frame, and only once per document.
-  if (window.location.origin !== ORIGIN) return;
+  var ORIGINS = ${jsLiteral(origins)};
+  // Only the tool's own origins, only the main frame, and only once per document.
+  if (ORIGINS.indexOf(window.location.origin) < 0) return;
   if (window.top !== window) return;
   if (Object.prototype.hasOwnProperty.call(window, 'TLTFamily')) return;
 

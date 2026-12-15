@@ -78,6 +78,41 @@ void main() {
     });
   });
 
+  group('the shiurim tools', () {
+    test('the archive tool owns the landing page and the static archive', () {
+      expect(main('https://shiurim.torahlearningtools.com/', current: ToolId.shiurim), const NavAllow());
+      expect(main('https://archive.shiurim.torahlearningtools.com/r/123', current: ToolId.shiurim), const NavAllow());
+      expect(main('http://archive.shiurim.torahlearningtools.com/', current: ToolId.shiurim), const NavBlocked());
+    });
+
+    test('links between the shiurim sites switch tools, or ask a parent', () {
+      NavDecision fromArchive(String url, Set<ToolId> on) =>
+          decide(Uri.parse(url), isMainFrame: true, current: ToolId.shiurim, enabled: on);
+      const explore = 'https://explore.shiurim.torahlearningtools.com/#/today';
+      const collections = 'https://collections.shiurim.torahlearningtools.com/tanya/';
+      expect(fromArchive(explore, {ToolId.shiurim, ToolId.shiurimexplore}), const NavSwitchTo(ToolId.shiurimexplore));
+      expect(fromArchive(collections, {ToolId.shiurim}), const NavBlocked(ToolId.shiurimcollections));
+      expect(
+        decide(
+          Uri.parse('https://archive.shiurim.torahlearningtools.com/'),
+          isMainFrame: true,
+          current: ToolId.shiurimcollections,
+          enabled: {ToolId.shiurim},
+        ),
+        const NavSwitchTo(ToolId.shiurim),
+      );
+    });
+
+    test('hotlinked audio hosts go outside, behind the PIN', () {
+      expect(main('https://media.heichalapp.com/x.mp3', current: ToolId.shiurim), isA<NavExternal>());
+    });
+
+    test('subframes on either of the archive tool hosts are allowed', () {
+      expect(sub('https://archive.shiurim.torahlearningtools.com/x', current: ToolId.shiurim), const NavAllow());
+      expect(sub('https://explore.shiurim.torahlearningtools.com/', current: ToolId.shiurim), const NavBlocked());
+    });
+  });
+
   group('subframes', () {
     test('only the tool host loads in a subframe', () {
       expect(sub('https://byheart.torahlearningtools.com/embed'), const NavAllow());

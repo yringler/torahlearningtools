@@ -4,10 +4,15 @@ import 'package:tlt_family/core/settings.dart';
 
 void main() {
   group('catalog', () {
-    test('five tools in enum order, story library off', () {
+    test('eight tools in enum order, story library and the shiurim tools off', () {
       expect(catalog.map((t) => t.id), ToolId.values);
-      expect(catalog.where((t) => !t.defaultEnabled).map((t) => t.id), [ToolId.storylibrary]);
-      expect(catalogVersion, 1);
+      expect(catalog.where((t) => !t.defaultEnabled).map((t) => t.id), [
+        ToolId.storylibrary,
+        ToolId.shiurim,
+        ToolId.shiurimexplore,
+        ToolId.shiurimcollections,
+      ]);
+      expect(catalogVersion, 2);
     });
 
     test('hosts and origins', () {
@@ -17,7 +22,18 @@ void main() {
         expect(t.homeUrl.toString(), 'https://${t.host}/');
         expect(toolForHost(t.host), t.id);
         expect(toolForHost(t.host.toUpperCase()), t.id);
+        for (final h in t.hosts) {
+          expect(toolForHost(h), t.id);
+        }
       }
+      // No host belongs to two tools.
+      final all = [for (final t in catalog) ...t.hosts];
+      expect(all.toSet().length, all.length);
+      expect(toolForHost('archive.shiurim.torahlearningtools.com'), ToolId.shiurim);
+      expect(toolInfo(ToolId.shiurim).origins, {
+        'https://shiurim.torahlearningtools.com',
+        'https://archive.shiurim.torahlearningtools.com',
+      });
       expect(toolForHost('torahlearningtools.com'), isNull);
       expect(toolForHost('evil.byheart.torahlearningtools.com'), isNull);
       expect(toolForHost('challenges.cloudflare.com'), isNull);
@@ -196,7 +212,13 @@ void main() {
       final up = old.withCatalogUpgrade();
       expect(up.catalogVersion, catalogVersion);
       expect(up.isEnabled(ToolId.storylibrary), isFalse);
-      expect(up.newToolsNotice, [ToolId.storylibrary]);
+      expect(up.isEnabled(ToolId.shiurim), isFalse);
+      expect(up.newToolsNotice, [
+        ToolId.storylibrary,
+        ToolId.shiurim,
+        ToolId.shiurimexplore,
+        ToolId.shiurimcollections,
+      ]);
       expect(up.isEnabled(ToolId.byheart), isTrue);
       // Idempotent.
       expect(up.withCatalogUpgrade(), same(up));

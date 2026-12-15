@@ -80,7 +80,7 @@ const Set<String> _inheritingFrames = {'about:blank', 'about:srcdoc'};
 /// The decision for a request to [url] made while [current] is open. [enabled] is the set of tools the parent has
 /// switched on.
 ///
-/// 1. Main frame on the tool's own host (https, default port) or an in-app legal page → allow.
+/// 1. Main frame on one of the tool's own hosts (https, default port) or an in-app legal page → allow.
 /// 2. Main frame on another catalog tool → switch to it when enabled, else "ask a parent".
 /// 3. A subframe off the tool's host → blocked, no exceptions (no Turnstile in the app, 02 §6).
 /// 4. Anything else (other sites, `mailto:`, `tel:`, `intent:`) → external, behind the PIN.
@@ -90,13 +90,13 @@ NavDecision decide(Uri url, {required bool isMainFrame, required ToolId current,
 
   if (!isMainFrame) {
     if (_inheritingFrames.contains(url.toString().toLowerCase())) return const NavAllow();
-    return _isOnHost(url, own.host) ? const NavAllow() : const NavBlocked();
+    return _isOnHost(url, own.hosts) ? const NavAllow() : const NavBlocked();
   }
 
   if (scheme.isEmpty || _silentSchemes.contains(scheme)) return const NavBlocked();
 
   if (scheme == 'https' || scheme == 'http') {
-    if (_isOnHost(url, own.host)) return const NavAllow();
+    if (_isOnHost(url, own.hosts)) return const NavAllow();
     if (isInAppPage(url)) return const NavAllow();
     final other = toolForHost(url.host);
     if (other != null && other != current) {
@@ -115,5 +115,8 @@ NavDecision decide(Uri url, {required bool isMainFrame, required ToolId current,
 
 bool _defaultPort(Uri url) => !url.hasPort || url.port == 443;
 
-bool _isOnHost(Uri url, String host) =>
-    url.scheme.toLowerCase() == 'https' && url.host.toLowerCase() == host && _defaultPort(url) && url.userInfo.isEmpty;
+bool _isOnHost(Uri url, Set<String> hosts) =>
+    url.scheme.toLowerCase() == 'https' &&
+    hosts.contains(url.host.toLowerCase()) &&
+    _defaultPort(url) &&
+    url.userInfo.isEmpty;

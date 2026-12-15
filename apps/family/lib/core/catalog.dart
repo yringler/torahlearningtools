@@ -1,7 +1,14 @@
-// FROZEN in step 0 (docs/family-app/03-plan.md §2.1). Ask the integrator to change it.
-
 /// Every tool the app knows. The enum name is the contract's `ToolId` string and the settings JSON key.
-enum ToolId { byheart, flashcards, kidsstories, bedtimestories, storylibrary }
+enum ToolId {
+  byheart,
+  flashcards,
+  kidsstories,
+  bedtimestories,
+  storylibrary,
+  shiurim,
+  shiurimexplore,
+  shiurimcollections,
+}
 
 class ToolInfo {
   const ToolInfo({
@@ -13,6 +20,7 @@ class ToolInfo {
     required this.defaultEnabled,
     required this.streams,
     required this.settingKeys,
+    this.extraHosts = const {},
   });
 
   final ToolId id;
@@ -31,13 +39,25 @@ class ToolInfo {
   /// byheart: deviceChild, guestAllowed, libraryShown; flashcards: listsOpenUpTo, lockMix.
   final Set<String> settingKeys;
 
+  /// Hosts besides [host] that open inside this tool (lowercase). A host belongs to one tool only.
+  final Set<String> extraHosts;
+
+  /// The host of [homeUrl].
   String get host => homeUrl.host;
+
+  /// `https://<host>` of [homeUrl].
   String get origin => 'https://$host';
+
+  /// [host] first, then [extraHosts].
+  Set<String> get hosts => {host, ...extraHosts};
+
+  /// `https://<host>` for each of [hosts].
+  Set<String> get origins => {for (final h in hosts) 'https://$h'};
 }
 
 /// Raised when a tool is added to [catalog]. Devices set up with an older catalog get the new tool switched off
 /// (FamilySettings.withCatalogUpgrade).
-const int catalogVersion = 1;
+const int catalogVersion = 2;
 
 /// Setting keys (also the keys of `ToolSettings.prefs` and of the contract's settings objects).
 abstract final class SettingKey {
@@ -102,14 +122,51 @@ final List<ToolInfo> catalog = List.unmodifiable(<ToolInfo>[
     streams: true,
     settingKeys: {},
   ),
+  // The Chassidus Shiurim Archive (yringler/chassidus-archive, sites/config/site.json). Four sites that link to each
+  // other; a link from one of these tools to another switches tools. The landing page belongs to the archive tool.
+  ToolInfo(
+    id: ToolId.shiurim,
+    name: 'Chassidus Shiurim Archive',
+    hebrew: 'שִׁעוּרִים',
+    tagline: 'Over 30,000 recorded shiurim in Chassidus. Search, browse by sefer, speaker and date, and listen.',
+    homeUrl: Uri.parse('https://shiurim.torahlearningtools.com/'),
+    extraHosts: {'archive.shiurim.torahlearningtools.com'},
+    defaultEnabled: false,
+    streams: true,
+    settingKeys: {},
+  ),
+  ToolInfo(
+    id: ToolId.shiurimexplore,
+    name: 'Explore the Shiurim',
+    hebrew: 'סַיָּר',
+    tagline: 'The shiurim archive as a map: today’s learning, seforim, speakers and a timeline.',
+    homeUrl: Uri.parse('https://explore.shiurim.torahlearningtools.com/'),
+    defaultEnabled: false,
+    streams: true,
+    settingKeys: {},
+  ),
+  ToolInfo(
+    id: ToolId.shiurimcollections,
+    name: 'Shiurim Collections',
+    hebrew: 'אוֹסָפִים',
+    tagline:
+        'Small sites drawn from the shiurim archive: today’s learning, a sefer start to finish, the Rebbe’s voice.',
+    homeUrl: Uri.parse('https://collections.shiurim.torahlearningtools.com/'),
+    defaultEnabled: false,
+    streams: true,
+    settingKeys: {},
+  ),
 ]);
 
 final Map<ToolId, ToolInfo> _byId = {for (final t in catalog) t.id: t};
-final Map<String, ToolId> _byHost = {for (final t in catalog) t.host: t.id};
+final Map<String, ToolId> _byHost = {
+  for (final t in catalog)
+    for (final h in t.hosts) h: t.id,
+};
 
 ToolInfo toolInfo(ToolId id) => _byId[id]!;
 
-/// The catalog tool served from exactly [host] (case-insensitive), or null.
+/// The catalog tool that owns exactly [host] (case-insensitive), or null.
 ToolId? toolForHost(String host) => _byHost[host.toLowerCase()];
 
 /// The contract/JSON name of [id] (`ToolId.byheart` → "byheart").

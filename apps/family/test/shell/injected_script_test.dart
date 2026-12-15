@@ -22,14 +22,14 @@ void main() {
     for (final tool in ToolId.values) {
       final script = buildInjectedScript(tool, base, platform: 'ios', version: '9.9.9');
       expect(embedded(script, 'DATA'), initPayload(tool, base, platform: 'ios', version: '9.9.9'));
-      expect(embedded(script, 'ORIGIN'), toolInfo(tool).origin);
+      expect(embedded(script, 'ORIGINS'), toolInfo(tool).origins.toList());
       expect(embedded(script, 'ATTACHED'), false);
     }
   });
 
   test('the origin and main-frame checks come before anything is defined', () {
     final script = buildInjectedScript(ToolId.flashcards, base);
-    final originCheck = script.indexOf("if (window.location.origin !== ORIGIN) return;");
+    final originCheck = script.indexOf('if (ORIGINS.indexOf(window.location.origin) < 0) return;');
     final frameCheck = script.indexOf('if (window.top !== window) return;');
     expect(originCheck, greaterThan(0));
     expect(frameCheck, greaterThan(originCheck));
@@ -41,7 +41,11 @@ void main() {
     ]) {
       expect(script.indexOf(later), greaterThan(frameCheck), reason: later);
     }
-    expect(embedded(script, 'ORIGIN'), 'https://chederflashcards.torahlearningtools.com');
+    expect(embedded(script, 'ORIGINS'), ['https://chederflashcards.torahlearningtools.com']);
+    expect(embedded(buildInjectedScript(ToolId.shiurim, base), 'ORIGINS'), [
+      'https://shiurim.torahlearningtools.com',
+      'https://archive.shiurim.torahlearningtools.com',
+    ]);
   });
 
   test('the subframe CSP is added after the origin and frame checks, before the global', () {

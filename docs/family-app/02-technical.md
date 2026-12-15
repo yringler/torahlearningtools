@@ -137,7 +137,15 @@ copies because the repo has no npm workspaces, so nothing can be imported across
 
 export const TLT_FAMILY_CONTRACT = 1 as const;
 
-export type ToolId = "byheart" | "flashcards" | "kidsstories" | "bedtimestories" | "storylibrary";
+export type ToolId =
+  | "byheart"
+  | "flashcards"
+  | "kidsstories"
+  | "bedtimestories"
+  | "storylibrary"
+  | "shiurim"
+  | "shiurimexplore"
+  | "shiurimcollections";
 
 export interface ByHeartSettings {
   /** "ask": normal child picker. "fixed": skip the picker; only this child (By Heart child id) can learn here.
@@ -162,6 +170,9 @@ export interface ToolSettingsMap {
   readonly kidsstories: Readonly<Record<string, never>>;
   readonly bedtimestories: Readonly<Record<string, never>>;
   readonly storylibrary: Readonly<Record<string, never>>;
+  readonly shiurim: Readonly<Record<string, never>>;
+  readonly shiurimexplore: Readonly<Record<string, never>>;
+  readonly shiurimcollections: Readonly<Record<string, never>>;
 }
 
 export interface TimeState {
@@ -257,7 +268,7 @@ and the link gate natively (§3.5), and the media observer works on any page.
 
 ### 3.4 Host confinement and links
 
-Each catalog entry has `homeUrl` and `allowedHosts` (its own host). It also has a shared `inAppPages` allowlist: the
+Each catalog entry has `homeUrl` and its hosts (`ToolInfo.hosts`: the host of `homeUrl` plus any `extraHosts`; a host belongs to one tool only). It also has a shared `inAppPages` allowlist: the
 legal pages `torahlearningtools.com/privacy` and `/delete-account`, as in the Android wrapper. In `onNavigationRequest`:
 
 1. **Main frame on an allowed host or `inAppPages`** → navigate.
@@ -359,6 +370,18 @@ It is written as "the default profile" so that profiles can be added later witho
 | `kidsstories` | `https://kidsstories.torahlearningtools.com/` | on |
 | `bedtimestories` | `https://bedtimestories.torahlearningtools.com/` | on |
 | `storylibrary` | `https://storylibrary.torahlearningtools.com/` | off |
+| `shiurim` | `https://shiurim.torahlearningtools.com/` (also owns `archive.shiurim.torahlearningtools.com`) | off |
+| `shiurimexplore` | `https://explore.shiurim.torahlearningtools.com/` | off |
+| `shiurimcollections` | `https://collections.shiurim.torahlearningtools.com/` | off |
+
+The three `shiurim*` tools (catalog version 2) are the Chassidus Shiurim Archive's sites (yringler/chassidus-archive,
+`sites/config/site.json`): the landing page and the static archive, the explorer, and the mini-site collection. They
+are adult tools, so they ship off. Their sites link to each other constantly; such a link switches tools (§3.4), which
+is why the landing page shares the archive's tool instead of being a fourth tile. Their audio is hotlinked from
+third-party hosts (`sites/config/audio-policy.json`); that is a subresource, not a navigation, so it needs no
+App-Bound Domain. A `download` link to an audio host is a main-frame navigation off the tool, so today it goes outside
+the app behind the PIN; offline listening will replace that. All ten `WKAppBoundDomains` slots are now used
+(`test/core/app_bound_domains_test.dart` checks the list against the catalog).
 
 The home pages of the three story sites load assets only from their own host or our subdomains (checked with
 `curl` on 2026-12-03). Where their **audio** is served from is still unknown (concept open question 3). A
