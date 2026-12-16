@@ -134,21 +134,41 @@ class BlockedScreen extends StatelessWidget {
 
 /// "Needs internet", with Try again and Home.
 class OfflineScreen extends StatelessWidget {
-  const OfflineScreen({super.key, required this.toolName, required this.onRetry, required this.onHome});
+  const OfflineScreen({
+    super.key,
+    required this.toolName,
+    required this.onRetry,
+    required this.onHome,
+    this.onDownloads,
+  });
 
   final String toolName;
   final VoidCallback onRetry;
   final VoidCallback onHome;
 
+  /// There are downloads to listen to offline: the main action opens them.
+  final VoidCallback? onDownloads;
+
   @override
-  Widget build(BuildContext context) => ShellMessage(
-    icon: Icons.wifi_off_rounded,
-    title: '$toolName needs the internet.',
-    body: 'Connect to the internet and try again.',
-    primaryLabel: 'Try again',
-    primaryIcon: Icons.refresh_rounded,
-    onPrimary: onRetry,
-    secondaryLabel: 'Home',
-    onSecondary: onHome,
-  );
+  Widget build(BuildContext context) => onDownloads == null
+      ? ShellMessage(
+          icon: Icons.wifi_off_rounded,
+          title: '$toolName needs the internet.',
+          body: 'Connect to the internet and try again.',
+          primaryLabel: 'Try again',
+          primaryIcon: Icons.refresh_rounded,
+          onPrimary: onRetry,
+          secondaryLabel: 'Home',
+          onSecondary: onHome,
+        )
+      : ShellMessage(
+          icon: Icons.wifi_off_rounded,
+          title: 'No internet.',
+          body: 'Your downloaded classes still play.',
+          primaryLabel: 'Downloads',
+          primaryIcon: Icons.download_for_offline_rounded,
+          onPrimary: onDownloads!,
+          secondaryLabel: 'Try again',
+          onSecondary: onRetry,
+        );
 }

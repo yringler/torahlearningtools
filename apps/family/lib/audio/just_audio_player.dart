@@ -1,0 +1,218 @@
+// The real NativePlayer: just_audio for playback, audio_service for the lock screen, the notification and media
+// buttons, audio_session for the iOS `.playback` category (so audio continues with the screen off and in the
+// background; Info.plist has UIBackgroundModes audio). docs/family-app/02-technical.md §3.6.
+
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart';
+
+import '../core/contract.dart';
+import 'native_player.dart';
+
+/// Lock-screen skip sizes, the same as the web player's (packages/ui player core: 15 back, 30 forward).
+const Duration rewindInterval = Duration(seconds: 15);
+const Duration fastForwardInterval = Duration(seconds: 30);
+
+class JustAudioPlayer implements NativePlayer {
+  JustAudioPlayer._(this._player, this._handler) {
+    _player.playerStateStream.listen((_) => _emit());
+    _player.durationStream.listen((_) => _emit());
+    _player.speedStream.listen((_) => _emit());
+    _player.positionDiscontinuityStream.listen((_) => _emit());
+    _player.errorStream.listen((e) {
+      debugPrint('Native player error: ${e.code} ${e.message}');
+      _failed = true;
+      _emit();
+    });
+    // The position while playing, about once a second.
+    _player.createPositionStream(minPeriod: const Duration(seconds: 1), maxPeriod: const Duration(seconds: 1)).listen((
+      _,
+    ) {
+      if (_player.playing) _emit();
+    });
+  }
+
+  /// Sets up the audio session and the audio service. Call once, at launch.
+  static Future<JustAudioPlayer> create() async {
+    final session = await AudioSession.instance;
+    await session.configure(const AudioSessionConfiguration.speech());
+    final player = AudioPlayer();
+    final handler = await AudioService.init(
+      builder: () => _Handler(player),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.torahlearningtools.family.audio',
+        androidNotificationChannelName: 'Listening',
+        androidNotificationOngoing: false,
+        androidStopForegroundOnPause: true,
+        rewindInterval: rewindInterval,
+        fastForwardInterval: fastForwardInterval,
+      ),
+    );
+    final p = JustAudioPlayer._(player, handler);
+    handler.owner = p;
+    return p;
+  }
+
+  final AudioPlayer _player;
+  final _Handler _handler;
+  final StreamController<PlayerSnapshot> _snapshots = StreamController.broadcast();
+  PlayerSnapshot _last = PlayerSnapshot.idle;
+  PlayerItem? _item;
+  bool _failed = false;
+
+  @override
+  PlayerSnapshot get snapshot => _last;
+
+  @override
+  Stream<PlayerSnapshot> get snapshots => _snapshots.stream;
+
+  @override
+  Future<void> open(PlayerItem item, {required double start, required double rate, required bool autoplay}) async {
+    _item = item;
+    _failed = false;
+    _handler.mediaItem.add(
+      MediaItem(
+        id: item.id,
+        title: item.title,
+        artist: item.artist,
+        album: item.album,
+        duration: item.duration == null ? null : _dur(item.duration!),
+      ),
+    );
+    _emit(force: const PlayerSnapshot(state: AudioPlayerState.loading, position: 0));
+    try {
+      await _player.setSpeed(rate);
+      await _player.setAudioSource(AudioSource.uri(item.uri), initialPosition: start > 0 ? _dur(start) : Duration.zero);
+    } catch (e) {
+      // A refused or missing file. A newer open() may have replaced this one: only report our own failure.
+      if (!identical(_item, item)) return;
+      debugPrint('Native player could not open ${item.uri}: $e');
+      _failed = true;
+      _emit();
+      return;
+    }
+    if (autoplay && identical(_item, item)) unawaited(_player.play());
+  }
+
+  @override
+  Future<void> play() async {
+    if (_item == null) return;
+    if (_player.processingState == ProcessingState.completed) await _player.seek(Duration.zero);
+    // play() completes only when playback pauses again: don't wait for it.
+    unawaited(_player.play());
+  }
+
+  @override
+  Future<void> pause() => _player.pause();
+
+  @override
+  Future<void> seek(double seconds) => _player.seek(_dur(seconds < 0 ? 0 : seconds));
+
+  @override
+  Future<void> setRate(double rate) => _player.setSpeed(rate.clamp(0.5, 3).toDouble());
+
+  @override
+  Future<void> stop() async {
+    _item = null;
+    _failed = false;
+    await _player.stop();
+    _handler.mediaItem.add(null);
+    _emit(force: PlayerSnapshot.idle);
+  }
+
+  void _emit({PlayerSnapshot? force}) {
+    final next = force ?? _read();
+    _handler.broadcast(_player, next);
+    if (next == _last) return;
+    _last = next;
+    _snapshots.add(next);
+  }
+
+  PlayerSnapshot _read() {
+    if (_item == null) return PlayerSnapshot.idle;
+    final ps = _player.playerState;
+    final AudioPlayerState state;
+    if (_failed) {
+      state = AudioPlayerState.error;
+    } else {
+      state = switch (ps.processingState) {
+        ProcessingState.idle => AudioPlayerState.paused,
+        ProcessingState.loading ||
+        ProcessingState.buffering => ps.playing ? AudioPlayerState.loading : AudioPlayerState.paused,
+        ProcessingState.ready => ps.playing ? AudioPlayerState.playing : AudioPlayerState.paused,
+        ProcessingState.completed => AudioPlayerState.ended,
+      };
+    }
+    final d = _player.duration;
+    return PlayerSnapshot(
+      state: state,
+      position: _player.position.inMilliseconds / 1000,
+      duration: d == null ? _item?.duration : d.inMilliseconds / 1000,
+      rate: _player.speed,
+    );
+  }
+
+  static Duration _dur(double seconds) => Duration(milliseconds: (seconds * 1000).round());
+}
+
+/// The lock screen, notification and media buttons. They act on the player directly; the controller sees the
+/// result through the snapshots like any other change.
+class _Handler extends BaseAudioHandler with SeekHandler {
+  _Handler(this._player);
+
+  final AudioPlayer _player;
+  JustAudioPlayer? owner;
+
+  void broadcast(AudioPlayer p, PlayerSnapshot s) {
+    final playing = s.state == AudioPlayerState.playing || s.state == AudioPlayerState.loading;
+    playbackState.add(
+      PlaybackState(
+        controls: [
+          MediaControl.rewind,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.fastForward,
+        ],
+        systemActions: const {MediaAction.seek, MediaAction.seekForward, MediaAction.seekBackward},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: switch (s.state) {
+          AudioPlayerState.idle => AudioProcessingState.idle,
+          AudioPlayerState.loading => AudioProcessingState.loading,
+          AudioPlayerState.playing || AudioPlayerState.paused => AudioProcessingState.ready,
+          AudioPlayerState.ended => AudioProcessingState.completed,
+          AudioPlayerState.error => AudioProcessingState.error,
+        },
+        playing: p.playing,
+        updatePosition: p.position,
+        bufferedPosition: p.bufferedPosition,
+        speed: p.speed,
+      ),
+    );
+  }
+
+  @override
+  Future<void> play() => owner?.play() ?? Future.value();
+
+  @override
+  Future<void> pause() => _player.pause();
+
+  @override
+  Future<void> stop() => owner?.stop() ?? Future.value();
+
+  @override
+  Future<void> seek(Duration position) => _player.seek(position);
+
+  @override
+  Future<void> rewind() => _player.seek(_clamp(_player.position - rewindInterval));
+
+  @override
+  Future<void> fastForward() => _player.seek(_clamp(_player.position + fastForwardInterval));
+
+  Duration _clamp(Duration d) {
+    if (d < Duration.zero) return Duration.zero;
+    final total = _player.duration;
+    return total != null && d > total ? total : d;
+  }
+}

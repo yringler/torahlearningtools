@@ -25,6 +25,10 @@ dependencies:
   http: ^1.6.0
   tlt_webview_bridge:
     path: packages/tlt_webview_bridge
+  just_audio: ^0.10.6
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:

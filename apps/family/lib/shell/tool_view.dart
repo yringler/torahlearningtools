@@ -108,8 +108,14 @@ class WebViewToolPage implements ToolPage {
     return const PlatformWebViewControllerCreationParams();
   }
 
-  String _script({required bool attachedEvent}) =>
-      buildInjectedScript(tool, snapshot, platform: shellPlatform, version: appVersion, attachedEvent: attachedEvent);
+  String _script({required bool attachedEvent}) => buildInjectedScript(
+    tool,
+    snapshot,
+    platform: shellPlatform,
+    version: appVersion,
+    attachedEvent: attachedEvent,
+    nativeAudio: listener.nativeAudio,
+  );
 
   /// The default UA plus ` TorahLearningToolsFamily/<version>` (a hint only). On iOS, reading the default UA
   /// evaluates JavaScript, which App-Bound Domains may refuse before the first page; then it is retried after the
@@ -184,6 +190,13 @@ class WebViewToolPage implements ToolPage {
     final uri = current == null ? null : Uri.tryParse(current);
     final allowed = uri != null && decide(uri, isMainFrame: true, current: tool, enabled: const {}) is NavAllow;
     await c.loadRequest(allowed ? uri : _info.homeUrl);
+  }
+
+  @override
+  Future<void> open(Uri url) async {
+    final c = _controller;
+    if (c == null || _disposed) return;
+    if (decide(url, isMainFrame: true, current: tool, enabled: const {}) is NavAllow) await c.loadRequest(url);
   }
 
   @override

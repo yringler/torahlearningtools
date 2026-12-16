@@ -7,5 +7,13 @@
   "stopping": { "type": "stopping" },
   "parentResult-ok": { "type": "parentResult", "ok": true },
   "parentResult-refused": { "type": "parentResult", "ok": false },
-  "attached": { "type": "attached" }
+  "attached": { "type": "attached" },
+  "audio-player": { "type": "audio.player", "session": "p1", "id": "5411", "state": "playing", "position": 12.5, "duration": 3600.0, "rate": 1.25, "local": true },
+  "audio-player-idle": { "type": "audio.player", "session": "p1", "id": "5411", "state": "idle", "position": 0.0, "duration": null, "rate": 1.0, "local": false },
+  "audio-downloads": { "type": "audio.downloads", "items": [
+    { "id": "5411", "status": "done", "progress": 1.0 },
+    { "id": "h-77", "status": "downloading", "progress": 0.25 },
+    { "id": "o-9", "status": "queued", "progress": null },
+    { "id": "z-3", "status": "failed", "progress": null }
+  ] }
 }

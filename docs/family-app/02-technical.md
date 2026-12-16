@@ -86,7 +86,7 @@ Settings we apply to every tool WebView:
   in the background without the audio background mode. While media plays in a visible story tool, the shell keeps
   the screen awake through the plugin's `setKeepScreenOn` (`FLAG_KEEP_SCREEN_ON` /
   `UIApplication.isIdleTimerDisabled`), so Bedtime Stories doesn't stop when the screen would auto-lock.
-  **Background audio with the screen off is "later"**. It needs `UIBackgroundModes: audio`, an `AVAudioSession`
+  **Background audio with the screen off is "later"** for the kids' tools; the shiurim tools have it through native audio (§3.6). It needs `UIBackgroundModes: audio`, an `AVAudioSession`
   `.playback` category and an Android foreground media service, and it changes how time is counted.
 
 ## 3. Shell ↔ web contract
@@ -290,6 +290,46 @@ It is part of the same document-start script, not part of the public contract:
   uses this for the keep-awake lock and to tell when audio is playing.
 - `window.__tltFamilyPausePlayback()`, which pauses every media element. It runs on Home, on the time's-up screen
   and when the app goes to the background.
+
+### 3.6 Native audio and downloads (the shiurim tools)
+
+Added 2026-12-16 for offline listening. The tools with `ToolInfo.nativeAudio` (`shiurim`, `shiurimexplore`,
+`shiurimcollections`) don't play audio in the WebView. The app does: one native player (`just_audio`, with
+`audio_service` for the lock screen, notification and media buttons, and `audio_session`'s `.playback` category on
+iOS), and one download folder. Why native: a WKWebView can't play a file from app storage without a localhost server,
+which an https page may not load (WebKit bug 272461), and Android would need its own `WebViewClient`; and shiurim are
+long, so they need to keep playing with the screen off.
+
+- **Detection.** `TLTFamily.audio = {version: 1}` is present only on those tools, and only when the player started.
+  Their settings snapshot carries `downloads` and `backgroundAudio` (parent switches, both on by default).
+- **Playing.** The sites' shared player core (`chassidus-archive` `sites/packages/ui/src/player`) swaps its
+  `<audio>` element for an adapter that posts `audio.load` (on the first play, not on page load), `audio.control`,
+  and listens for `audio.player`. `session` is the page player's own id: a load from another session replaces the
+  current one, which is told `idle`. A page that loads while its tool owns the player gets the state, and a player
+  showing the same recording adopts that session, so audio carries on across page navigations.
+- **What the app fetches.** Only `https:` URLs on the audio policy's hosts (`lib/audio/audio_hosts.dart`, from the
+  archive's `audioHosts`); anything else answers `error`, and the page falls back to its next source. A downloaded
+  recording plays from its file, whatever URL the page named.
+- **Downloads.** `audio.download` (only with `settings.downloads`) queues a recording in
+  `<support>/downloads/` (excluded from backup through the plugin's `excludeFromBackup`), one at a time, plain HTTP
+  with Range resume, `audio/*` or octet-stream only, at most 1 GB a file, within a parent storage limit (5 GB by
+  default; checked again once a file's size is known, and as it arrives when the size is unknown). A request
+  times out after 30 s, a stalled body after 60 s; a 416 on resume starts the file over. The app pushes `audio.downloads` (every download's status) on attach, on page load, on change and on
+  `audio.query`. Downloads run while the app runs; one cut off resumes on the next launch.
+- **Time.** Native playback of a tool counts as that tool's time while the tool is on screen, and, with
+  `backgroundAudio`, also on Home and in the background. Without it, leaving the tool pauses the player as v1 did.
+  Time's up pauses it; opening another tool, switching the tool off or changing its settings stops it. It counts
+  whenever it plays, under the offline screen too. The lock-screen and notification controls reach the player
+  directly, so the tool screen pauses any playback that starts where it isn't allowed (time used up, the time's-up
+  screen, or away from the tool without `backgroundAudio`).
+- **Offline.** The tool bar has a Downloads button, and the "needs internet" screen of a tool with downloads opens
+  them instead. The Downloads screen is native (grouped by speaker; play, delete, try again, open the page) and
+  counts as the tool's time.
+- **Store notes.** iOS: `UIBackgroundModes: audio`. Android: `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (declare the
+  media playback foreground service type in Play Console), `MainActivity` extends `AudioServiceActivity`.
+  `audio_session` applies the Kotlin Gradle Plugin (gotcha 15): a build warning for now.
+- **Later.** The next part doesn't start by itself while the WebView is suspended in the background (iOS), because
+  the page picks it. A Wi-Fi-only switch needs a connectivity plugin.
 
 ## 4. Time tracking
 

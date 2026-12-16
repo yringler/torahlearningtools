@@ -1,8 +1,12 @@
 // Owner: package B. Parent area: the tools list, one tool's page (on/off, daily minutes, Tier-1 settings) and the
 // daily total.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../audio/download_store.dart';
+import '../../audio/downloads_screen.dart' show formatBytes;
 import '../../core/catalog.dart';
 import '../../core/settings.dart';
 import '../../services.dart';
@@ -120,6 +124,7 @@ class ToolSettingsPage extends StatelessWidget {
               ),
               if (tool == ToolId.byheart) ..._byHeart(context, s, t, noteText),
               if (tool == ToolId.flashcards) ..._flashcards(s, t, noteText),
+              if (info.nativeAudio) ..._audio(context, s, t),
               if (t.enabled)
                 ListTile(
                   leading: const Icon(Icons.open_in_new),
@@ -175,6 +180,39 @@ class ToolSettingsPage extends StatelessWidget {
         dense: true,
         title: Text('Children, progress and perek tests are managed in By Heart’s own parent mode.'),
       ),
+    ];
+  }
+
+  List<Widget> _audio(BuildContext context, FamilySettings s, ToolSettings t) {
+    final p = AudioPrefs.fromPrefs(t.prefs);
+    Future<void> set(AudioPrefs next) => _save(s, t.copyWith(prefs: next.toPrefs()));
+    final audio = services.audio;
+    return [
+      const Divider(),
+      SwitchListTile(
+        key: const ValueKey('audio-background'),
+        title: const Text('Keep listening on Home and with the screen off'),
+        subtitle: const Text('Listening time counts toward this tool’s daily time.'),
+        value: p.backgroundAudio,
+        onChanged: (v) => set(p.copyWith(backgroundAudio: v)),
+      ),
+      SwitchListTile(
+        key: const ValueKey('audio-downloads'),
+        title: const Text('Downloads for listening offline'),
+        subtitle: const Text('A download button on each class. Downloads already made stay until deleted.'),
+        value: p.downloads,
+        onChanged: (v) => set(p.copyWith(downloads: v)),
+      ),
+      if (audio != null)
+        ListTile(
+          key: const ValueKey('audio-manage'),
+          leading: const Icon(Icons.download_for_offline_outlined),
+          title: const Text('Downloaded classes'),
+          subtitle: Text('${audio.downloads.entries.length} on this device, ${formatBytes(audio.downloads.usedBytes)}'),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => DownloadsSettingsPage(downloads: audio.downloads))),
+        ),
     ];
   }
 
@@ -239,6 +277,86 @@ class DailyTotalPage extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Storage limit and "Delete all downloads" (every shiurim tool shares one download folder).
+class DownloadsSettingsPage extends StatefulWidget {
+  const DownloadsSettingsPage({super.key, required this.downloads});
+
+  final DownloadStore downloads;
+
+  @override
+  State<DownloadsSettingsPage> createState() => _DownloadsSettingsPageState();
+}
+
+class _DownloadsSettingsPageState extends State<DownloadsSettingsPage> {
+  StreamSubscription<void>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.downloads.changes.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _deleteAll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete every download?'),
+        content: const Text('Classes can be downloaded again while online.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Delete all')),
+        ],
+      ),
+    );
+    if (ok == true) await widget.downloads.removeAll();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.downloads;
+    final limit = d.storageLimit;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Downloads')),
+      body: ListView(
+        children: [
+          ListTile(
+            title: const Text('On this device'),
+            subtitle: Text('${d.entries.length} classes, ${formatBytes(d.usedBytes)}'),
+          ),
+          ListTile(
+            title: const Text('Storage limit'),
+            subtitle: const Text('New downloads stop when it is reached.'),
+            trailing: DropdownButton<int?>(
+              key: const ValueKey('downloads-limit'),
+              value: storageLimitChoices.contains(limit) ? limit : defaultStorageLimit,
+              onChanged: (v) => d.setStorageLimit(v),
+              items: [
+                for (final c in storageLimitChoices)
+                  DropdownMenuItem(value: c, child: Text(c == null ? 'No limit' : formatBytes(c))),
+              ],
+            ),
+          ),
+          ListTile(
+            key: const ValueKey('downloads-delete-all'),
+            enabled: d.entries.isNotEmpty,
+            leading: const Icon(Icons.delete_outline_rounded),
+            title: const Text('Delete all downloads'),
+            onTap: _deleteAll,
+          ),
+        ],
       ),
     );
   }

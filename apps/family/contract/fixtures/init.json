@@ -86,6 +86,42 @@
         "settings": {},
         "time": null
       }
+    },
+    {
+      "name": "shiurim-default",
+      "tool": "shiurim",
+      "platform": "android",
+      "version": "1.0.0",
+      "settings": {},
+      "expected": {
+        "contract": 1,
+        "shell": { "platform": "android", "version": "1.0.0" },
+        "tool": "shiurim",
+        "settings": { "downloads": true, "backgroundAudio": true },
+        "time": null,
+        "audio": { "version": 1 }
+      }
+    },
+    {
+      "name": "shiurimexplore-no-downloads",
+      "tool": "shiurimexplore",
+      "platform": "ios",
+      "version": "1.0.0",
+      "settings": {
+        "schema": 1, "catalogVersion": 2, "setupDone": true,
+        "profiles": { "default": { "dailyTotalMinutes": null, "tools": {
+          "shiurimexplore": { "enabled": true, "dailyMinutes": 30, "prefs": { "downloads": false, "backgroundAudio": false } }
+        } } },
+        "newToolsNotice": []
+      },
+      "expected": {
+        "contract": 1,
+        "shell": { "platform": "ios", "version": "1.0.0" },
+        "tool": "shiurimexplore",
+        "settings": { "downloads": false, "backgroundAudio": false },
+        "time": null,
+        "audio": { "version": 1 }
+      }
     }
   ]
 }

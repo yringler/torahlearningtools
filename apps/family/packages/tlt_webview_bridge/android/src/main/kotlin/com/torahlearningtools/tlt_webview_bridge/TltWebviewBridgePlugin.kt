@@ -55,6 +55,8 @@ class TltWebviewBridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.Metho
                     viewIdArg(call)?.let { remove(it) }
                     result.success(null)
                 }
+                // The app has allowBackup="false" and data extraction rules that exclude everything.
+                "excludeFromBackup" -> result.success(null)
                 "setKeepScreenOn" -> {
                     setKeepScreenOn(call.argument<Boolean>("on") == true)
                     result.success(null)

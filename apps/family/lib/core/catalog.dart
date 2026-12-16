@@ -21,6 +21,7 @@ class ToolInfo {
     required this.streams,
     required this.settingKeys,
     this.extraHosts = const {},
+    this.nativeAudio = false,
   });
 
   final ToolId id;
@@ -41,6 +42,10 @@ class ToolInfo {
 
   /// Hosts besides [host] that open inside this tool (lowercase). A host belongs to one tool only.
   final Set<String> extraHosts;
+
+  /// The app plays this tool's audio natively and keeps its downloads (contract `TLTFamily.audio`,
+  /// docs/family-app/02-technical.md §3.6). The shiurim tools.
+  final bool nativeAudio;
 
   /// The host of [homeUrl].
   String get host => homeUrl.host;
@@ -66,7 +71,12 @@ abstract final class SettingKey {
   static const libraryShown = 'libraryShown';
   static const listsOpenUpTo = 'listsOpenUpTo';
   static const lockMix = 'lockMix';
+  static const downloads = 'downloads';
+  static const backgroundAudio = 'backgroundAudio';
 }
+
+/// The setting keys of the tools with [ToolInfo.nativeAudio].
+const Set<String> audioSettingKeys = {SettingKey.downloads, SettingKey.backgroundAudio};
 
 /// In catalog order (the Home order). Hosts as in docs/family-app/02-technical.md §5.2.
 ///
@@ -133,7 +143,8 @@ final List<ToolInfo> catalog = List.unmodifiable(<ToolInfo>[
     extraHosts: {'archive.shiurim.torahlearningtools.com'},
     defaultEnabled: false,
     streams: true,
-    settingKeys: {},
+    settingKeys: audioSettingKeys,
+    nativeAudio: true,
   ),
   ToolInfo(
     id: ToolId.shiurimexplore,
@@ -143,7 +154,8 @@ final List<ToolInfo> catalog = List.unmodifiable(<ToolInfo>[
     homeUrl: Uri.parse('https://explore.shiurim.torahlearningtools.com/'),
     defaultEnabled: false,
     streams: true,
-    settingKeys: {},
+    settingKeys: audioSettingKeys,
+    nativeAudio: true,
   ),
   ToolInfo(
     id: ToolId.shiurimcollections,
@@ -154,7 +166,8 @@ final List<ToolInfo> catalog = List.unmodifiable(<ToolInfo>[
     homeUrl: Uri.parse('https://collections.shiurim.torahlearningtools.com/'),
     defaultEnabled: false,
     streams: true,
-    settingKeys: {},
+    settingKeys: audioSettingKeys,
+    nativeAudio: true,
   ),
 ]);
 

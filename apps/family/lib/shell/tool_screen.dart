@@ -5,6 +5,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../audio/audio_controller.dart';
+import '../audio/downloads_screen.dart';
 import '../core/catalog.dart';
 import '../core/change_log.dart';
 import '../core/contract.dart';
@@ -22,7 +24,7 @@ const Duration busyGrace = Duration(seconds: 60);
 /// While visible, the time state is pushed to the page this often (and after every page load or URL change).
 const Duration timePushInterval = Duration(seconds: 60);
 
-enum _Overlay { none, timesUp, offline, blocked }
+enum _Overlay { none, timesUp, offline, blocked, downloads }
 
 class ToolScreen extends StatefulWidget {
   const ToolScreen({
@@ -92,7 +94,19 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
   bool _gateOpen = false;
   bool _loadFailed = false;
 
+  /// What the Downloads screen goes back to.
+  _Overlay _beforeDownloads = _Overlay.none;
+
   Services get _s => widget.services;
+
+  /// The app's native audio for this tool, or null (not a shiurim tool, or the player didn't start).
+  AudioController? get _audio => _info.nativeAudio ? _s.audio : null;
+
+  /// The native player is playing this tool's audio.
+  bool get _nativeActive => _audio?.isActiveFor(widget.tool) ?? false;
+
+  /// The parent lets this tool's audio play on Home and in the background.
+  bool get _backgroundAudio => _s.settings.current.audio(widget.tool).backgroundAudio;
 
   @override
   void initState() {
@@ -100,6 +114,11 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     _page = widget.deps.toolHost.create(widget.tool, _s.settings.current, this, startUrl: widget.startUrl);
     _subs.add(_s.time.events.listen(_onTimeEvent));
     _subs.add(_s.time.ticks.listen((_) => _onTick()));
+    final audio = _audio;
+    if (audio != null) {
+      audio.attach(widget.tool, _page.send);
+      _subs.add(audio.changes.listen((_) => _onAudioChange()));
+    }
     if (widget.networkKnownDown && (_info.streams || !widget.everLoaded.contains(widget.tool))) {
       // Known offline and the tool can't open without the network: don't even try (02 §5.3).
       _overlay = _Overlay.offline;
@@ -115,8 +134,10 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     final wasActive = oldWidget.visible && oldWidget.resumed;
     final isActive = widget.visible && widget.resumed;
     if (wasActive && !isActive) {
-      // Leaving the tool or backgrounding pauses the clock and the audio (01 §2, 02 §2).
+      // Leaving the tool or backgrounding pauses the clock and the audio (01 §2, 02 §2), except native audio the
+      // parent lets play in the background (02 §3.6), which keeps counting as this tool's time.
       _page.pausePlayback();
+      if (!_backgroundAudio) _audio?.pauseFor(widget.tool);
     }
     if (!oldWidget.visible && widget.visible) _onShown();
     _sync();
@@ -134,6 +155,11 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
       _countingOwner = null;
     }
     if (_keepAwake) widget.deps.keepScreenOn(false);
+    final audio = _audio;
+    if (audio != null) {
+      audio.detach(widget.tool, _page.send);
+      audio.stopFor(widget.tool);
+    }
     _page.dispose();
     super.dispose();
   }
@@ -162,7 +188,11 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
 
   /// Applies the rules for counting, keep-awake and the periodic time push to the current state.
   void _sync() {
-    final active = widget.visible && widget.resumed && _overlay == _Overlay.none;
+    final onScreen = widget.visible && widget.resumed && (_overlay == _Overlay.none || _overlay == _Overlay.downloads);
+    // Native audio counts whenever it plays (02 §3.6): on Home or in the background (where it is paused at once
+    // unless the parent allows background audio, see _onAudioChange), and under the offline or blocked screens.
+    final background = _nativeActive && _overlay != _Overlay.timesUp;
+    final active = onScreen || background;
     if (active && !_counting) {
       _s.time.startCounting(widget.tool);
       _countingOwner = this;
@@ -171,7 +201,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
       _countingOwner = null;
     }
 
-    final awake = active && _mediaPlaying;
+    final awake = onScreen && _mediaPlaying;
     if (awake != _keepAwake) {
       _keepAwake = awake;
       widget.deps.keepScreenOn(awake);
@@ -194,6 +224,29 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     _sync();
   }
 
+  /// The native player changed. Playback started from anywhere (the page, the Downloads screen, or the lock
+  /// screen and notification controls, which go straight to the player) is stopped here when it isn't allowed:
+  /// with the time used up, under the time's-up screen, or away from the tool without background audio.
+  void _onAudioChange() {
+    if (!mounted) return;
+    _sync();
+    if (!_nativeActive) return;
+    if (_s.time.stateFor(widget.tool).exhausted) {
+      _onExpired();
+      _audio?.pauseFor(widget.tool);
+    } else if (_overlay == _Overlay.timesUp || (!(widget.visible && widget.resumed) && !_backgroundAudio)) {
+      _audio?.pauseFor(widget.tool);
+    }
+  }
+
+  void _openDownloads() {
+    if (_overlay == _Overlay.downloads) return;
+    _beforeDownloads = _overlay == _Overlay.timesUp ? _Overlay.timesUp : _overlay;
+    _setOverlay(_Overlay.downloads);
+  }
+
+  void _closeDownloads() => _setOverlay(_beforeDownloads);
+
   // --- time -----------------------------------------------------------------------------------------------------
 
   void _pushTime() {
@@ -212,9 +265,11 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
   }
 
   void _onTick() {
-    if (!mounted || !widget.visible) return;
+    if (!mounted) return;
+    if (!widget.visible && !_counting) return;
     setState(() {});
-    if (_overlay == _Overlay.none && _s.time.stateFor(widget.tool).exhausted) _onExpired();
+    final playable = _overlay == _Overlay.none || _overlay == _Overlay.downloads || _nativeActive;
+    if (playable && _s.time.stateFor(widget.tool).exhausted) _onExpired();
   }
 
   void _onExpired() {
@@ -244,6 +299,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
       _page.send(fromShellStopping());
     }
     _page.pausePlayback();
+    _audio?.pauseFor(widget.tool);
     _mediaPlaying = false;
     if (_overlay != _Overlay.timesUp) _setOverlay(_Overlay.timesUp);
   }
@@ -289,6 +345,9 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
   Set<ToolId> get enabledTools => _s.settings.current.enabledTools.toSet();
 
   @override
+  bool get nativeAudio => _audio != null;
+
+  @override
   void onMessage(ToShell message) {
     if (!mounted) return;
     final tool = widget.tool;
@@ -309,6 +368,13 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
       case ShellMedia(:final playing):
         _mediaPlaying = playing;
         _sync();
+      case AudioLoad() || AudioControl() || AudioDownloadRequest() || AudioRemove() || AudioQuery():
+        // Not while the time's-up screen covers the tool (a page may still run behind it).
+        if (_overlay == _Overlay.timesUp &&
+            (message is AudioLoad || (message is AudioControl && message.action == 'play'))) {
+          return;
+        }
+        _audio?.handle(tool, message);
     }
   }
 
@@ -331,6 +397,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
       widget.onNetworkState(false);
     }
     _pushTime();
+    _audio?.pageLoaded(widget.tool);
   }
 
   @override
@@ -377,6 +444,8 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     switch (_overlay) {
       case _Overlay.blocked:
         _setOverlay(_Overlay.none);
+      case _Overlay.downloads:
+        _closeDownloads();
       case _Overlay.timesUp:
       case _Overlay.offline:
         widget.onHome();
@@ -402,7 +471,12 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
           bottom: false,
           child: Column(
             children: [
-              ToolBar(toolName: _info.name, time: _s.time.stateFor(widget.tool), onHome: widget.onHome),
+              ToolBar(
+                toolName: _info.name,
+                time: _s.time.stateFor(widget.tool),
+                onHome: widget.onHome,
+                onDownloads: _audio != null && _overlay != _Overlay.timesUp ? _openDownloads : null,
+              ),
               Expanded(
                 child: Stack(
                   fit: StackFit.expand,
@@ -411,7 +485,24 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
                     if (_overlay == _Overlay.timesUp)
                       TimesUpOverlay(toolName: _info.name, onHome: widget.onHome, onAddTime: _addTime),
                     if (_overlay == _Overlay.offline)
-                      OfflineScreen(toolName: _info.name, onRetry: _retry, onHome: widget.onHome),
+                      OfflineScreen(
+                        toolName: _info.name,
+                        onRetry: _retry,
+                        onHome: widget.onHome,
+                        onDownloads: (_audio?.downloads.entries.isNotEmpty ?? false) ? _openDownloads : null,
+                      ),
+                    if (_overlay == _Overlay.downloads && _audio != null)
+                      DownloadsScreen(
+                        tool: widget.tool,
+                        audio: _audio!,
+                        onClose: _closeDownloads,
+                        onOpenPage: _beforeDownloads == _Overlay.none && _page.started
+                            ? (page) {
+                                _closeDownloads();
+                                _page.open(page);
+                              }
+                            : null,
+                      ),
                     if (_overlay == _Overlay.blocked)
                       BlockedScreen(
                         toolName: toolInfo(_blockedTool ?? widget.tool).name,
@@ -431,11 +522,14 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
 
 /// The slim native bar over every tool: Home and, when limited, the time left.
 class ToolBar extends StatelessWidget {
-  const ToolBar({super.key, required this.toolName, required this.time, required this.onHome});
+  const ToolBar({super.key, required this.toolName, required this.time, required this.onHome, this.onDownloads});
 
   final String toolName;
   final TimeState time;
   final VoidCallback onHome;
+
+  /// Opens the Downloads screen (the shiurim tools); null hides the button.
+  final VoidCallback? onDownloads;
 
   @override
   Widget build(BuildContext context) {
@@ -462,6 +556,13 @@ class ToolBar extends StatelessWidget {
                 style: theme.textTheme.titleSmall,
               ),
             ),
+            if (onDownloads != null)
+              IconButton(
+                key: const ValueKey('toolbar-downloads'),
+                icon: const Icon(Icons.download_for_offline_outlined),
+                tooltip: 'Downloads',
+                onPressed: onDownloads,
+              ),
             if (label != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -482,7 +583,7 @@ class ToolBar extends StatelessWidget {
               )
             else
               // Balances the Home button so the name stays centred.
-              const SizedBox(width: 96),
+              SizedBox(width: onDownloads == null ? 96 : 48),
           ],
         ),
       ),

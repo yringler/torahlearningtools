@@ -1,11 +1,18 @@
 // FROZEN in step 0 (docs/family-app/03-plan.md §2.8): the complete wiring. No package edits this file; if the
 // wiring has to change, the integrator changes it.
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:tlt_webview_bridge/tlt_webview_bridge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'audio/audio_controller.dart';
+import 'audio/download_store.dart';
+import 'audio/just_audio_player.dart';
 import 'auth/http_family_api.dart';
 import 'auth/local_parent_auth.dart';
 import 'auth/offline_family_api.dart';
@@ -37,6 +44,7 @@ class Services {
     required this.reports,
     required this.timeSource,
     required this.serverClock,
+    this.audio,
   });
 
   final SettingsStore settings;
@@ -51,6 +59,10 @@ class Services {
   /// The shell calls serverClock.serverNow() on launch and resume and passes a non-null result to
   /// time.applyServerTime.
   final ServerClock serverClock;
+
+  /// Native audio and downloads for the tools with ToolInfo.nativeAudio (02-technical.md §3.6). null when the
+  /// platform player could not start (and in tests that don't need it): those tools then play in the page.
+  final AudioController? audio;
 
   /// Secure storage options: iOS Keychain `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (never synced or
   /// restored to another device; docs/family-app/04-parent-auth.md §7.1). Android: the plugin defaults.
@@ -93,6 +105,19 @@ class Services {
     final session = ParentSessionImpl();
     final gate = PinPadGate(auth, session);
 
+    AudioController? audio;
+    try {
+      final downloads = FileDownloadStore(
+        Directory('${(await getApplicationSupportDirectory()).path}/downloads'),
+        client: client,
+        excludeFromBackup: TltWebViewBridge.excludeFromBackup,
+      );
+      await downloads.load();
+      audio = AudioController(player: await JustAudioPlayer.create(), downloads: downloads, settings: settings);
+    } catch (e) {
+      debugPrint('Native audio unavailable: $e');
+    }
+
     return Services(
       settings: settings,
       time: time,
@@ -103,6 +128,7 @@ class Services {
       reports: reports,
       timeSource: timeSource,
       serverClock: ServerClock(client),
+      audio: audio,
     );
   }
 }
