@@ -35,7 +35,7 @@ Map<String, Object?> initPayload(ToolId tool, FamilySettings s, {required String
       'time': null,
     };
 
-/// ToolSettingsMap[tool]: By Heart and Flashcards get their full settings object; the story tools `{}`.
+/// ToolSettingsMap[tool]: By Heart and Flashcards get their full settings object; the story and shiurim tools `{}`.
 Map<String, Object?> settingsPayload(ToolId tool, FamilySettings s) {
   switch (tool) {
     case ToolId.byheart:
@@ -51,6 +51,9 @@ Map<String, Object?> settingsPayload(ToolId tool, FamilySettings s) {
     case ToolId.kidsstories:
     case ToolId.bedtimestories:
     case ToolId.storylibrary:
+    case ToolId.shiurim:
+    case ToolId.shiurimexplore:
+    case ToolId.shiurimcollections:
       return {};
   }
 }

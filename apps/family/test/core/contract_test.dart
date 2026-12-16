@@ -19,8 +19,9 @@ void main() {
 
   test('the ToolId strings match the TS contract', () {
     final ts = File('contract/tlt-family.ts').readAsStringSync();
-    final union = ToolId.values.map((id) => '"${id.name}"').join(' | ');
-    expect(ts, contains('export type ToolId = $union;'));
+    final decl = RegExp(r'export type ToolId =([^;]*);').firstMatch(ts)!.group(1)!;
+    final ids = RegExp(r'"([a-z]+)"').allMatches(decl).map((m) => m.group(1));
+    expect(ids, ToolId.values.map((id) => id.name));
   });
 
   group('initPayload (fixtures/init.json)', () {

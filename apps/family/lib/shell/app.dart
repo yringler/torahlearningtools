@@ -61,6 +61,9 @@ class ShellRootState extends State<ShellRoot> {
   /// Bumped to give the active tool a fresh page.
   int _generation = 0;
 
+  /// The first page of the active tool's view (null: its home).
+  Uri? _activeStartUrl;
+
   bool _resumed = true;
   bool _networkKnownDown = false;
   Set<ToolId> _everLoaded = {};
@@ -162,12 +165,14 @@ class ShellRootState extends State<ShellRoot> {
 
   // --- navigation -----------------------------------------------------------------------------------------------
 
-  void _openTool(ToolId tool) {
+  /// Opens [tool], at [url] when a link from another tool asked for one of its pages.
+  void _openTool(ToolId tool, [Uri? url]) {
     final settings = _s.settings.current;
     if (!settings.isEnabled(tool)) return;
     setState(() {
       if (_activeTool != tool) {
         _activeTool = tool;
+        _activeStartUrl = url;
         _activeSnapshot = _snapshotOf(tool, settings);
         _generation++;
       }
@@ -238,6 +243,7 @@ class ShellRootState extends State<ShellRoot> {
                 everLoaded: _everLoaded,
                 onHome: _goHome,
                 onSwitchTo: _openTool,
+                startUrl: _activeStartUrl,
                 onNetworkState: _onNetworkState,
               ),
             ),

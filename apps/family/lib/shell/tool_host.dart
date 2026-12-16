@@ -35,15 +35,18 @@ abstract interface class ToolPageListener {
 
 /// Creates the page for one tool. Each page gets the settings [snapshot] it was created with, for its whole life
 /// (02 §3.1): when the tool's settings change, the shell disposes the page and creates a new one.
+///
+/// [startUrl]: the page to open first instead of the tool's home (a link from another tool); ignored unless it is
+/// one of the tool's own pages.
 abstract interface class ToolHost {
-  ToolPage create(ToolId tool, FamilySettings snapshot, ToolPageListener listener);
+  ToolPage create(ToolId tool, FamilySettings snapshot, ToolPageListener listener, {Uri? startUrl});
 }
 
 /// One tool's web content.
 abstract interface class ToolPage {
   ToolId get tool;
 
-  /// Sets the view up, installs the bridge, then loads the tool's home URL. Call once.
+  /// Sets the view up, installs the bridge, then loads the start URL or the tool's home URL. Call once.
   Future<void> start();
 
   /// Whether [start] has been called (the view exists).

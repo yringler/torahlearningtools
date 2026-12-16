@@ -25,8 +25,14 @@ void main() {
     });
 
     test('another enabled tool switches tools', () {
-      expect(main('https://chederflashcards.torahlearningtools.com/week/3'), const NavSwitchTo(ToolId.flashcards));
-      expect(main('https://bedtimestories.torahlearningtools.com/'), const NavSwitchTo(ToolId.bedtimestories));
+      expect(
+        main('https://chederflashcards.torahlearningtools.com/week/3'),
+        NavSwitchTo(ToolId.flashcards, Uri.parse('https://chederflashcards.torahlearningtools.com/week/3')),
+      );
+      expect(
+        main('https://bedtimestories.torahlearningtools.com/'),
+        NavSwitchTo(ToolId.bedtimestories, Uri.parse('https://bedtimestories.torahlearningtools.com/')),
+      );
     });
 
     test('a disabled tool asks a parent', () {
@@ -73,9 +79,56 @@ void main() {
       expect(main('https://chederflashcards.torahlearningtools.com/', current: ToolId.flashcards), const NavAllow());
       expect(
         main('https://byheart.torahlearningtools.com/', current: ToolId.flashcards),
-        const NavSwitchTo(ToolId.byheart),
+        NavSwitchTo(ToolId.byheart, Uri.parse('https://byheart.torahlearningtools.com/')),
       );
     });
+  });
+
+  group('the shiurim tools', () {
+    test('the archive tool owns the landing page and the static archive', () {
+      expect(main('https://shiurim.torahlearningtools.com/', current: ToolId.shiurim), const NavAllow());
+      expect(main('https://archive.shiurim.torahlearningtools.com/r/123', current: ToolId.shiurim), const NavAllow());
+      expect(main('http://archive.shiurim.torahlearningtools.com/', current: ToolId.shiurim), const NavBlocked());
+    });
+
+    test('links between the shiurim sites switch tools, or ask a parent', () {
+      NavDecision fromArchive(String url, Set<ToolId> on) =>
+          decide(Uri.parse(url), isMainFrame: true, current: ToolId.shiurim, enabled: on);
+      const explore = 'https://explore.shiurim.torahlearningtools.com/#/today';
+      const collections = 'https://collections.shiurim.torahlearningtools.com/tanya/';
+      // The switch keeps the page the link asked for.
+      expect(
+        fromArchive(explore, {ToolId.shiurim, ToolId.shiurimexplore}),
+        NavSwitchTo(ToolId.shiurimexplore, Uri.parse(explore)),
+      );
+      expect(fromArchive(collections, {ToolId.shiurim}), const NavBlocked(ToolId.shiurimcollections));
+      expect(
+        decide(
+          Uri.parse('https://archive.shiurim.torahlearningtools.com/'),
+          isMainFrame: true,
+          current: ToolId.shiurimcollections,
+          enabled: {ToolId.shiurim},
+        ),
+        NavSwitchTo(ToolId.shiurim, Uri.parse('https://archive.shiurim.torahlearningtools.com/')),
+      );
+    });
+
+    test('hotlinked audio hosts go outside, behind the PIN', () {
+      expect(main('https://media.heichalapp.com/x.mp3', current: ToolId.shiurim), isA<NavExternal>());
+    });
+
+    test('subframes on either of the archive tool hosts are allowed', () {
+      expect(sub('https://archive.shiurim.torahlearningtools.com/x', current: ToolId.shiurim), const NavAllow());
+      expect(sub('https://explore.shiurim.torahlearningtools.com/', current: ToolId.shiurim), const NavBlocked());
+    });
+  });
+
+  test('isToolPage: only https pages on the tool\'s own hosts', () {
+    expect(isToolPage(Uri.parse('https://archive.shiurim.torahlearningtools.com/r/1'), ToolId.shiurim), isTrue);
+    expect(isToolPage(Uri.parse('https://shiurim.torahlearningtools.com/'), ToolId.shiurim), isTrue);
+    expect(isToolPage(Uri.parse('https://explore.shiurim.torahlearningtools.com/'), ToolId.shiurim), isFalse);
+    expect(isToolPage(Uri.parse('http://shiurim.torahlearningtools.com/'), ToolId.shiurim), isFalse);
+    expect(isToolPage(Uri.parse('https://shiurim.torahlearningtools.com:8443/'), ToolId.shiurim), isFalse);
   });
 
   group('subframes', () {

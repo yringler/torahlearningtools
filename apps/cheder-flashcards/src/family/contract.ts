@@ -3,7 +3,15 @@
 
 export const TLT_FAMILY_CONTRACT = 1 as const;
 
-export type ToolId = "byheart" | "flashcards" | "kidsstories" | "bedtimestories" | "storylibrary";
+export type ToolId =
+  | "byheart"
+  | "flashcards"
+  | "kidsstories"
+  | "bedtimestories"
+  | "storylibrary"
+  | "shiurim"
+  | "shiurimexplore"
+  | "shiurimcollections";
 
 export interface ByHeartSettings {
   /** "ask": normal child picker. "fixed": skip the picker; only this child (By Heart child id) can learn here. */
@@ -26,6 +34,9 @@ export interface ToolSettingsMap {
   readonly kidsstories: Readonly<Record<string, never>>;
   readonly bedtimestories: Readonly<Record<string, never>>;
   readonly storylibrary: Readonly<Record<string, never>>;
+  readonly shiurim: Readonly<Record<string, never>>;
+  readonly shiurimexplore: Readonly<Record<string, never>>;
+  readonly shiurimcollections: Readonly<Record<string, never>>;
 }
 
 export interface TimeState {
