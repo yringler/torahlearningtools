@@ -183,4 +183,33 @@ void main() {
     expect(find.byKey(const ValueKey('toolbar-downloads')), findsNothing);
     await _end(tester);
   });
+
+  testWidgets('the lock screen cannot play past time\'s up', (tester) async {
+    final x = await _open(tester);
+    x.h.host.last.listener.onMessage(_load('1'));
+    await tester.pump();
+    x.h.time.states[_tool] = FakeTimeEngine.left(0);
+    x.h.time.emit(const TimeExpired(_tool));
+    await tester.pumpAndSettle();
+    expect(x.player.calls.last, 'pause');
+    // Play from the lock screen goes straight to the player; the shell pauses it again.
+    await x.player.play();
+    await tester.pump();
+    expect(x.player.calls.last, 'pause');
+    expect(x.player.snapshot.active, isFalse);
+    expect(x.h.time.counting, isNull);
+    await _end(tester);
+  });
+
+  testWidgets('without background audio, the lock screen cannot play on Home', (tester) async {
+    final x = await _open(tester, background: false);
+    x.h.host.last.listener.onMessage(_load('1'));
+    await tester.pump();
+    await _home(tester);
+    await x.player.play();
+    await tester.pump();
+    expect(x.player.calls.last, 'pause');
+    expect(x.player.snapshot.active, isFalse);
+    await _end(tester);
+  });
 }

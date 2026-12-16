@@ -153,10 +153,21 @@ abstract interface class DownloadStore {
 
 /// The real store, in `<support>/downloads/`.
 class FileDownloadStore implements DownloadStore {
-  FileDownloadStore(this.dir, {http.Client? client, this.excludeFromBackup}) : _client = client ?? http.Client();
+  FileDownloadStore(
+    this.dir, {
+    http.Client? client,
+    this.excludeFromBackup,
+    this.connectTimeout = const Duration(seconds: 30),
+    this.idleTimeout = const Duration(seconds: 60),
+  }) : _client = client ?? http.Client();
 
   final Directory dir;
   final http.Client _client;
+
+  /// How long to wait for response headers, and for the next chunk of a download. A stalled
+  /// connection counts as a network problem, so the queue moves on and the next attempt resumes.
+  final Duration connectTimeout;
+  final Duration idleTimeout;
 
   /// Marks the folder as not backed up (the plugin's excludeFromBackup).
   final Future<void> Function(String path)? excludeFromBackup;
@@ -165,6 +176,12 @@ class FileDownloadStore implements DownloadStore {
   int? _limit = defaultStorageLimit;
   bool _pumping = false;
   String? _current;
+
+  /// Bumped whenever an entry is removed or queued again, so a fetch that was started for an
+  /// earlier version of the entry stops instead of bringing it back.
+  final Map<String, int> _epoch = {};
+  int _nextEpoch = 0;
+  void _bump(String id) => _epoch[id] = ++_nextEpoch;
   Timer? _progressTimer;
   bool _progressDirty = false;
 
@@ -241,7 +258,8 @@ class FileDownloadStore implements DownloadStore {
         tool,
         track,
       ).copyWith(status: DownloadStatus.failed, problem: DownloadProblem.host);
-    } else if (_full(0)) {
+    } else if (_full(1)) {
+      // Any new file would pass it.
       _entries[track.id] = _newEntry(
         tool,
         track,
@@ -249,6 +267,7 @@ class FileDownloadStore implements DownloadStore {
     } else {
       _entries[track.id] = _newEntry(tool, track, keepBytes: had?.bytes ?? 0, source: had?.source);
     }
+    _bump(track.id);
     await _save();
     _changed();
     unawaited(_pump());
@@ -268,6 +287,7 @@ class FileDownloadStore implements DownloadStore {
   Future<void> remove(String id) async {
     final e = _entries.remove(id);
     if (e == null) return;
+    _bump(id);
     await _deleteFiles(e);
     await _save();
     _changed();
@@ -277,6 +297,9 @@ class FileDownloadStore implements DownloadStore {
   Future<void> removeAll() async {
     final all = _entries.values.toList();
     _entries.clear();
+    for (final e in all) {
+      _bump(e.id);
+    }
     for (final e in all) {
       await _deleteFiles(e);
     }
@@ -331,12 +354,15 @@ class FileDownloadStore implements DownloadStore {
   Future<void> _download(DownloadEntry start) async {
     final id = start.id;
     _current = id;
+    final epoch = _epoch[id];
     var problem = DownloadProblem.network;
     try {
       for (final url in start.track.sources.where(isAllowedAudioUrl)) {
-        problem = await _fetch(id, url);
-        if (problem == DownloadProblem.none || !_entries.containsKey(id)) return;
+        problem = await _fetch(id, url, epoch);
+        if (_epoch[id] != epoch) return; // Removed or queued again: that version is the one that counts.
+        if (problem == DownloadProblem.none || problem == DownloadProblem.full || !_entries.containsKey(id)) break;
       }
+      if (problem == DownloadProblem.none) return;
       final e = _entries[id];
       if (e != null) {
         _entries[id] = e.copyWith(status: DownloadStatus.failed, problem: problem);
@@ -348,82 +374,119 @@ class FileDownloadStore implements DownloadStore {
     }
   }
 
-  /// Fetches [url] into the entry's file. Returns [DownloadProblem.none] when the file is complete.
-  Future<DownloadProblem> _fetch(String id, Uri url) async {
+  /// Fetches [url] into the entry's file. Returns [DownloadProblem.none] when the file is complete, or when
+  /// the entry was removed or queued again meanwhile ([epoch] no longer current): then nothing is written back.
+  Future<DownloadProblem> _fetch(String id, Uri url, int? epoch, {bool fresh = false}) async {
+    bool alive() => _epoch[id] == epoch && _entries.containsKey(id);
     final e0 = _entries[id];
     if (e0 == null) return DownloadProblem.none;
     final finalFile = File('${dir.path}/${e0.file}');
     final part = File('${finalFile.path}.part');
-    if (e0.source != url.toString() && await part.exists()) await part.delete();
+    if ((fresh || e0.source != url.toString()) && await part.exists()) await part.delete();
     var have = await part.exists() ? await part.length() : 0;
     final req = http.Request('GET', url);
     if (have > 0) req.headers['Range'] = 'bytes=$have-';
     final http.StreamedResponse res;
     try {
-      res = await _client.send(req);
+      res = await _client.send(req).timeout(connectTimeout);
     } catch (err) {
       debugPrint('Download of $id failed to start: $err');
       return DownloadProblem.network;
     }
+    Future<void> drain() => res.stream.drain<void>().catchError((_) {});
+    if (!alive()) {
+      unawaited(drain());
+      return DownloadProblem.none;
+    }
+    if (res.statusCode == 416 && have > 0 && !fresh) {
+      // The range is past the end (a complete part that was never renamed, or a changed file): start over.
+      unawaited(drain());
+      return _fetch(id, url, epoch, fresh: true);
+    }
     if (res.statusCode == 200) {
       have = 0; // The server ignored the range: start over.
     } else if (res.statusCode != 206) {
-      await res.stream.drain<void>().catchError((_) {});
+      await drain();
       return DownloadProblem.network;
     }
     final type = (res.headers['content-type'] ?? '').toLowerCase();
     if (type.isNotEmpty && !_audioType(type)) {
-      await res.stream.drain<void>().catchError((_) {});
+      await drain();
       return DownloadProblem.notAudio;
     }
     final total = _total(res, have);
     if (total != null && total > maxDownloadBytes) {
-      await res.stream.drain<void>().catchError((_) {});
+      await drain();
       return DownloadProblem.tooLarge;
     }
-    _entries[id] = e0.copyWith(status: DownloadStatus.downloading, bytes: have, total: total, source: url.toString());
+    if (!alive()) {
+      unawaited(drain());
+      return DownloadProblem.none;
+    }
+    _entries[id] = _entries[id]!.copyWith(
+      status: DownloadStatus.downloading,
+      bytes: have,
+      total: total,
+      source: url.toString(),
+    );
+    // The storage limit, now that the size is known (with an unknown size it is checked as bytes arrive).
+    if (_full(0)) {
+      unawaited(drain());
+      await _dropPart(id, part);
+      return DownloadProblem.full;
+    }
     await _save();
     _changed();
     final sink = part.openWrite(mode: have > 0 ? FileMode.append : FileMode.write);
     var bytes = have;
-    var tooLarge = false;
+    var stop = DownloadProblem.none;
     try {
-      await for (final chunk in res.stream) {
-        if (!_entries.containsKey(id)) break; // Removed while downloading.
+      await for (final chunk in res.stream.timeout(idleTimeout)) {
+        if (!alive()) break; // Removed (or queued again) while downloading.
         sink.add(chunk);
         bytes += chunk.length;
+        _entries[id] = _entries[id]!.copyWith(bytes: bytes);
         if (bytes > maxDownloadBytes) {
-          tooLarge = true;
+          stop = DownloadProblem.tooLarge;
           break;
         }
-        final e = _entries[id]!;
-        _entries[id] = e.copyWith(bytes: bytes);
+        if (total == null && _full(0)) {
+          stop = DownloadProblem.full;
+          break;
+        }
         _progress();
       }
     } catch (err) {
       debugPrint('Download of $id cut off: $err');
-      final e = _entries[id];
-      if (e != null) {
-        // Keep the part: the next attempt (or launch) resumes from it.
-        _entries[id] = e.copyWith(bytes: bytes);
-      }
+      // Keep the part: the next attempt (or launch) resumes from it.
       return DownloadProblem.network;
     } finally {
       await sink.flush();
       await sink.close();
     }
-    final e = _entries[id];
-    if (e == null || tooLarge) {
-      if (await part.exists()) await part.delete();
-      if (e != null) _entries[id] = e.copyWith(bytes: 0);
-      return tooLarge ? DownloadProblem.tooLarge : DownloadProblem.none;
+    if (!alive()) return DownloadProblem.none;
+    if (stop != DownloadProblem.none) {
+      await _dropPart(id, part);
+      return stop;
     }
     if (total != null && bytes < total) return DownloadProblem.network;
     await part.rename(finalFile.path);
-    _entries[id] = e.copyWith(status: DownloadStatus.done, bytes: bytes, total: bytes, problem: DownloadProblem.none);
+    _entries[id] = _entries[id]!.copyWith(
+      status: DownloadStatus.done,
+      bytes: bytes,
+      total: bytes,
+      problem: DownloadProblem.none,
+    );
     await _save();
     _changed();
     return DownloadProblem.none;
+  }
+
+  /// Deletes a part that will not be resumed, and counts its bytes as gone.
+  Future<void> _dropPart(String id, File part) async {
+    if (await part.exists()) await part.delete();
+    final e = _entries[id];
+    if (e != null) _entries[id] = e.copyWith(bytes: 0);
   }
 
   static bool _audioType(String type) =>

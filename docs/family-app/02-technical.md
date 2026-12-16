@@ -313,11 +313,15 @@ long, so they need to keep playing with the screen off.
 - **Downloads.** `audio.download` (only with `settings.downloads`) queues a recording in
   `<support>/downloads/` (excluded from backup through the plugin's `excludeFromBackup`), one at a time, plain HTTP
   with Range resume, `audio/*` or octet-stream only, at most 1 GB a file, within a parent storage limit (5 GB by
-  default). The app pushes `audio.downloads` (every download's status) on attach, on page load, on change and on
+  default; checked again once a file's size is known, and as it arrives when the size is unknown). A request
+  times out after 30 s, a stalled body after 60 s; a 416 on resume starts the file over. The app pushes `audio.downloads` (every download's status) on attach, on page load, on change and on
   `audio.query`. Downloads run while the app runs; one cut off resumes on the next launch.
 - **Time.** Native playback of a tool counts as that tool's time while the tool is on screen, and, with
   `backgroundAudio`, also on Home and in the background. Without it, leaving the tool pauses the player as v1 did.
-  Time's up pauses it; opening another tool, switching the tool off or changing its settings stops it.
+  Time's up pauses it; opening another tool, switching the tool off or changing its settings stops it. It counts
+  whenever it plays, under the offline screen too. The lock-screen and notification controls reach the player
+  directly, so the tool screen pauses any playback that starts where it isn't allowed (time used up, the time's-up
+  screen, or away from the tool without `backgroundAudio`).
 - **Offline.** The tool bar has a Downloads button, and the "needs internet" screen of a tool with downloads opens
   them instead. The Downloads screen is native (grouped by speaker; play, delete, try again, open the page) and
   counts as the tool's time.

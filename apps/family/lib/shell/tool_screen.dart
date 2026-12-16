@@ -189,8 +189,9 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
   /// Applies the rules for counting, keep-awake and the periodic time push to the current state.
   void _sync() {
     final onScreen = widget.visible && widget.resumed && (_overlay == _Overlay.none || _overlay == _Overlay.downloads);
-    // Native audio playing on Home or in the background counts too (02 §3.6).
-    final background = _nativeActive && _backgroundAudio && _overlay != _Overlay.timesUp;
+    // Native audio counts whenever it plays (02 §3.6): on Home or in the background (where it is paused at once
+    // unless the parent allows background audio, see _onAudioChange), and under the offline or blocked screens.
+    final background = _nativeActive && _overlay != _Overlay.timesUp;
     final active = onScreen || background;
     if (active && !_counting) {
       _s.time.startCounting(widget.tool);
@@ -223,10 +224,19 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     _sync();
   }
 
+  /// The native player changed. Playback started from anywhere (the page, the Downloads screen, or the lock
+  /// screen and notification controls, which go straight to the player) is stopped here when it isn't allowed:
+  /// with the time used up, under the time's-up screen, or away from the tool without background audio.
   void _onAudioChange() {
     if (!mounted) return;
     _sync();
-    if (_overlay == _Overlay.none && _nativeActive && _s.time.stateFor(widget.tool).exhausted) _onExpired();
+    if (!_nativeActive) return;
+    if (_s.time.stateFor(widget.tool).exhausted) {
+      _onExpired();
+      _audio?.pauseFor(widget.tool);
+    } else if (_overlay == _Overlay.timesUp || (!(widget.visible && widget.resumed) && !_backgroundAudio)) {
+      _audio?.pauseFor(widget.tool);
+    }
   }
 
   void _openDownloads() {
@@ -258,7 +268,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     if (!mounted) return;
     if (!widget.visible && !_counting) return;
     setState(() {});
-    final playable = _overlay == _Overlay.none || _overlay == _Overlay.downloads;
+    final playable = _overlay == _Overlay.none || _overlay == _Overlay.downloads || _nativeActive;
     if (playable && _s.time.stateFor(widget.tool).exhausted) _onExpired();
   }
 
@@ -360,7 +370,10 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
         _sync();
       case AudioLoad() || AudioControl() || AudioDownloadRequest() || AudioRemove() || AudioQuery():
         // Not while the time's-up screen covers the tool (a page may still run behind it).
-        if (_overlay == _Overlay.timesUp && message is AudioLoad) return;
+        if (_overlay == _Overlay.timesUp &&
+            (message is AudioLoad || (message is AudioControl && message.action == 'play'))) {
+          return;
+        }
         _audio?.handle(tool, message);
     }
   }
