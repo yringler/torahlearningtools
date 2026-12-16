@@ -21,7 +21,8 @@ defaults:
     working-directory: apps/cheder-flashcards
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now 26.04, where Playwright 1.56 can't install Chromium. Lift with a Playwright upgrade.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
