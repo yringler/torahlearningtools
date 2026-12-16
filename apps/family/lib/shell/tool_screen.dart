@@ -37,6 +37,7 @@ class ToolScreen extends StatefulWidget {
     required this.onHome,
     required this.onSwitchTo,
     required this.onNetworkState,
+    this.startUrl,
   });
 
   final Services services;
@@ -56,7 +57,12 @@ class ToolScreen extends StatefulWidget {
   final Set<ToolId> everLoaded;
 
   final VoidCallback onHome;
-  final void Function(ToolId tool) onSwitchTo;
+
+  /// Open [tool] at [url] (a link to another tool's page).
+  final void Function(ToolId tool, Uri? url) onSwitchTo;
+
+  /// The page to open first instead of the tool's home (see ToolHost.create).
+  final Uri? startUrl;
 
   /// true: a main-frame load failed; false: one succeeded.
   final void Function(bool down) onNetworkState;
@@ -91,7 +97,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
   @override
   void initState() {
     super.initState();
-    _page = widget.deps.toolHost.create(widget.tool, _s.settings.current, this);
+    _page = widget.deps.toolHost.create(widget.tool, _s.settings.current, this, startUrl: widget.startUrl);
     _subs.add(_s.time.events.listen(_onTimeEvent));
     _subs.add(_s.time.ticks.listen((_) => _onTick()));
     if (widget.networkKnownDown && (_info.streams || !widget.everLoaded.contains(widget.tool))) {
@@ -344,8 +350,8 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
   void onNavigation(NavDecision decision) {
     if (!mounted) return;
     switch (decision) {
-      case NavSwitchTo(:final tool):
-        widget.onSwitchTo(tool);
+      case NavSwitchTo(:final tool, :final url):
+        widget.onSwitchTo(tool, url);
       case NavBlocked(:final tool):
         if (tool != null) _setOverlay(_Overlay.blocked, blocked: tool);
       case NavExternal(:final uri):

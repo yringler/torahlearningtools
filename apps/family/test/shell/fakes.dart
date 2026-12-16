@@ -276,10 +276,14 @@ class FakeToolHost implements ToolHost {
 
   FakeToolPage get last => pages.last;
 
+  /// The startUrl of each create, in order.
+  final List<Uri?> startUrls = [];
+
   @override
-  ToolPage create(ToolId tool, FamilySettings snapshot, ToolPageListener listener) {
+  ToolPage create(ToolId tool, FamilySettings snapshot, ToolPageListener listener, {Uri? startUrl}) {
     final p = FakeToolPage(tool, snapshot, listener);
     pages.add(p);
+    startUrls.add(startUrl);
     return p;
   }
 }

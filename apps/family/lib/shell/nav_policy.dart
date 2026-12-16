@@ -25,19 +25,20 @@ final class NavAllow extends NavDecision {
   String toString() => 'NavAllow()';
 }
 
-/// Prevent it, and open [tool] instead (another enabled catalog tool).
+/// Prevent it, and open [tool] instead (another enabled catalog tool), at [url] (the page the link asked for).
 final class NavSwitchTo extends NavDecision {
-  const NavSwitchTo(this.tool);
+  const NavSwitchTo(this.tool, [this.url]);
   final ToolId tool;
+  final Uri? url;
 
   @override
-  bool operator ==(Object other) => other is NavSwitchTo && other.tool == tool;
+  bool operator ==(Object other) => other is NavSwitchTo && other.tool == tool && other.url == url;
 
   @override
-  int get hashCode => tool.hashCode;
+  int get hashCode => Object.hash(tool, url);
 
   @override
-  String toString() => 'NavSwitchTo($tool)';
+  String toString() => 'NavSwitchTo($tool, $url)';
 }
 
 /// Prevent it. With a [tool] (a catalog tool that is switched off), show "Ask a parent to turn this on"; without
@@ -81,7 +82,7 @@ const Set<String> _inheritingFrames = {'about:blank', 'about:srcdoc'};
 /// switched on.
 ///
 /// 1. Main frame on one of the tool's own hosts (https, default port) or an in-app legal page → allow.
-/// 2. Main frame on another catalog tool → switch to it when enabled, else "ask a parent".
+/// 2. Main frame on another catalog tool → switch to it, at that URL, when enabled, else "ask a parent".
 /// 3. A subframe off the tool's host → blocked, no exceptions (no Turnstile in the app, 02 §6).
 /// 4. Anything else (other sites, `mailto:`, `tel:`, `intent:`) → external, behind the PIN.
 NavDecision decide(Uri url, {required bool isMainFrame, required ToolId current, required Set<ToolId> enabled}) {
@@ -102,7 +103,7 @@ NavDecision decide(Uri url, {required bool isMainFrame, required ToolId current,
     if (other != null && other != current) {
       // A catalog host over plain http or an odd port is not that tool: treat it like any other site.
       if (scheme == 'https' && _defaultPort(url) && url.userInfo.isEmpty) {
-        return enabled.contains(other) ? NavSwitchTo(other) : NavBlocked(other);
+        return enabled.contains(other) ? NavSwitchTo(other, url) : NavBlocked(other);
       }
     }
     if (other == current) {
@@ -112,6 +113,9 @@ NavDecision decide(Uri url, {required bool isMainFrame, required ToolId current,
   }
   return NavExternal(url);
 }
+
+/// Whether [url] is a page of [tool] that may open in its view: https, one of its hosts, default port, no user info.
+bool isToolPage(Uri url, ToolId tool) => _isOnHost(url, toolInfo(tool).hosts);
 
 bool _defaultPort(Uri url) => !url.hasPort || url.port == 443;
 

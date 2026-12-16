@@ -343,9 +343,11 @@ void main() {
 
     testWidgets('a link to another enabled tool switches tools', (tester) async {
       final h = await openFlashcards(tester);
-      h.host.last.listener.onNavigation(const NavSwitchTo(ToolId.byheart));
+      final page = Uri.parse('https://byheart.torahlearningtools.com/library/berakhot');
+      h.host.last.listener.onNavigation(NavSwitchTo(ToolId.byheart, page));
       await tester.pumpAndSettle();
       expect(h.host.last.tool, ToolId.byheart);
+      expect(h.host.startUrls.last, page);
       expect(find.byKey(const ValueKey('page-byheart')), findsOneWidget);
       expect(h.time.counting, ToolId.byheart);
       await _end(tester);

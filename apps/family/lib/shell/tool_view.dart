@@ -20,17 +20,18 @@ class WebViewToolHost implements ToolHost {
   const WebViewToolHost();
 
   @override
-  ToolPage create(ToolId tool, FamilySettings snapshot, ToolPageListener listener) =>
-      WebViewToolPage(tool, snapshot, listener);
+  ToolPage create(ToolId tool, FamilySettings snapshot, ToolPageListener listener, {Uri? startUrl}) =>
+      WebViewToolPage(tool, snapshot, listener, startUrl: startUrl);
 }
 
 class WebViewToolPage implements ToolPage {
-  WebViewToolPage(this.tool, this.snapshot, this.listener);
+  WebViewToolPage(this.tool, this.snapshot, this.listener, {this.startUrl});
 
   @override
   final ToolId tool;
   final FamilySettings snapshot;
   final ToolPageListener listener;
+  final Uri? startUrl;
 
   ToolInfo get _info => toolInfo(tool);
 
@@ -91,7 +92,8 @@ class WebViewToolPage implements ToolPage {
       _mode = null;
     }
     if (_disposed) return;
-    await c.loadRequest(_info.homeUrl);
+    final first = startUrl;
+    await c.loadRequest(first != null && isToolPage(first, tool) ? first : _info.homeUrl);
   }
 
   PlatformWebViewControllerCreationParams _creationParams() {
