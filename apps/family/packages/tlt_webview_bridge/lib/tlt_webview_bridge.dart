@@ -60,6 +60,9 @@ abstract final class TltWebViewBridge {
   /// `isIdleTimerDisabled`).
   static Future<void> setKeepScreenOn(bool on) => _bridge.setKeepScreenOn(on);
 
+  /// Keeps a file or folder out of device backups (iOS); a no-op on Android, where the app disables backup.
+  static Future<void> excludeFromBackup(String path) => _bridge.excludeFromBackup(path);
+
   /// The identifier the native external APIs (`WebViewFlutterAndroidExternalApi.getWebView`,
   /// `FWFWebViewFlutterWKWebViewExternalAPI`) look the view up by.
   static int viewIdOf(WebViewController controller) => switch (controller.platform) {

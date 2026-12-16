@@ -27,6 +27,17 @@ void main() {
     }
   });
 
+  test('TLTFamily.audio is set, frozen, before the global is frozen; only for native-audio tools', () {
+    final shiurim = buildInjectedScript(ToolId.shiurim, base);
+    final define = shiurim.indexOf('if (DATA.audio) global.audio = deepFreeze(DATA.audio);');
+    expect(define, greaterThan(0));
+    expect(define, lessThan(shiurim.indexOf('Object.freeze(global);')));
+    expect((embedded(shiurim, 'DATA')! as Map)['audio'], {'version': audioContractVersion});
+    expect((embedded(buildInjectedScript(ToolId.flashcards, base), 'DATA')! as Map).containsKey('audio'), isFalse);
+    final off = buildInjectedScript(ToolId.shiurim, base, nativeAudio: false);
+    expect((embedded(off, 'DATA')! as Map).containsKey('audio'), isFalse);
+  });
+
   test('the origin and main-frame checks come before anything is defined', () {
     final script = buildInjectedScript(ToolId.flashcards, base);
     final originCheck = script.indexOf('if (ORIGINS.indexOf(window.location.origin) < 0) return;');

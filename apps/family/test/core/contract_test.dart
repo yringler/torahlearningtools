@@ -116,6 +116,62 @@ void main() {
     expect(fromShellParentResult(true), f['parentResult-ok']);
     expect(fromShellParentResult(false), f['parentResult-refused']);
     expect(fromShellAttached(), f['attached']);
+    expect(
+      fromShellAudioPlayer(
+        session: 'p1',
+        id: '5411',
+        state: AudioPlayerState.playing,
+        position: 12.5,
+        duration: 3600,
+        rate: 1.25,
+        local: true,
+      ),
+      f['audio-player'],
+    );
+    expect(
+      fromShellAudioPlayer(
+        session: 'p1',
+        id: '5411',
+        state: AudioPlayerState.idle,
+        position: 0,
+        duration: null,
+        rate: 1,
+        local: false,
+      ),
+      f['audio-player-idle'],
+    );
+    expect(
+      fromShellAudioDownloads([
+        (id: '5411', status: DownloadStatus.done, progress: 1),
+        (id: 'h-77', status: DownloadStatus.downloading, progress: 0.25),
+        (id: 'o-9', status: DownloadStatus.queued, progress: null),
+        (id: 'z-3', status: DownloadStatus.failed, progress: null),
+      ]),
+      f['audio-downloads'],
+    );
+  });
+
+  test('TLTFamily.audio only for native-audio tools, and only when the player started', () {
+    final s = FamilySettings.initial();
+    for (final t in catalog) {
+      expect(
+        initPayload(t.id, s, platform: 'ios', version: '1').containsKey('audio'),
+        t.nativeAudio,
+        reason: t.name,
+      );
+      expect(initPayload(t.id, s, platform: 'ios', version: '1', nativeAudio: false).containsKey('audio'), isFalse);
+    }
+  });
+
+  test('the audio message and state names match the TS contract', () {
+    final ts = File('contract/tlt-family.ts').readAsStringSync();
+    final states = RegExp(r'export type AudioPlayerState =([^;]*);').firstMatch(ts)!.group(1)!;
+    expect(RegExp(r'"([a-z]+)"').allMatches(states).map((m) => m.group(1)), AudioPlayerState.values.map((v) => v.name));
+    final status = RegExp(r'readonly status: ([^;]*);').firstMatch(ts)!.group(1)!;
+    expect(RegExp(r'"([a-z]+)"').allMatches(status).map((m) => m.group(1)), DownloadStatus.values.map((v) => v.name));
+    for (final a in AudioControl.actions) {
+      expect(ts, contains('"$a"'));
+    }
   });
 
   test('the web copies of the contract are byte-identical', () {

@@ -1,0 +1,181 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tlt_family/audio/audio_controller.dart';
+import 'package:tlt_family/core/catalog.dart';
+import 'package:tlt_family/core/contract.dart';
+import 'package:tlt_family/core/settings.dart';
+
+import '../shell/fakes.dart';
+import 'audio_fakes.dart';
+
+const _tool = ToolId.shiurim;
+
+class _Page {
+  final List<Map<String, Object?>> got = [];
+  Future<void> send(Map<String, Object?> m) async => got.add(m);
+  List<Map<String, Object?>> of(String type) => [
+    for (final m in got)
+      if (m['type'] == type) m,
+  ];
+  Map<String, Object?> get lastPlayer => of('audio.player').last;
+}
+
+AudioLoad _load(String session, String id, {String host = 'chassidus.torahlearningtools.com', bool autoplay = true}) {
+  final t = track(id, host: host);
+  return AudioLoad(session: session, track: t, url: t.sources.first, start: 30, rate: 1.5, autoplay: autoplay);
+}
+
+void main() {
+  late FakeNativePlayer player;
+  late MemoryDownloadStore downloads;
+  late FakeSettingsStore settings;
+  late AudioController audio;
+  late _Page page;
+
+  setUp(() {
+    player = FakeNativePlayer();
+    downloads = MemoryDownloadStore();
+    settings = FakeSettingsStore(settingsWith({ToolId.shiurim, ToolId.shiurimexplore}));
+    audio = AudioController(player: player, downloads: downloads, settings: settings);
+    page = _Page();
+    audio.attach(_tool, page.send);
+  });
+
+  test('attach sends the downloads at once', () {
+    expect(page.got.single, {'type': 'audio.downloads', 'items': <Object?>[]});
+  });
+
+  test('a page of a tool without native audio is never attached', () async {
+    final other = _Page();
+    audio.attach(ToolId.flashcards, other.send);
+    expect(other.got, isEmpty);
+    await audio.handle(ToolId.flashcards, _load('p1', '1'));
+    expect(player.calls, isEmpty);
+  });
+
+  test('audio.load streams an allowed URL and reports the state to its session', () async {
+    await audio.handle(_tool, _load('p1', '5411'));
+    expect(player.calls, ['open:https://chassidus.torahlearningtools.com/a/5411.mp3']);
+    expect(player.openedAt, 30);
+    expect(audio.owner?.session, 'p1');
+    expect(audio.isActiveFor(_tool), isTrue);
+    expect(page.lastPlayer, {
+      'type': 'audio.player',
+      'session': 'p1',
+      'id': '5411',
+      'state': 'playing',
+      'position': 30.0,
+      'duration': 3600.0,
+      'rate': 1.5,
+      'local': false,
+    });
+  });
+
+  test('a URL on a host the app does not fetch from is an error, and nothing plays', () async {
+    await audio.handle(_tool, _load('p1', '9', host: 'evil.example'));
+    expect(player.calls, isEmpty);
+    expect(page.lastPlayer['state'], 'error');
+    expect(audio.owner, isNull);
+  });
+
+  test('a downloaded recording plays from its file, whatever URL the page named', () async {
+    downloads.addDone(_tool, track('5411'));
+    await audio.handle(_tool, _load('p1', '5411'));
+    expect(player.item!.uri.scheme, 'file');
+    expect(player.item!.local, isTrue);
+    expect(page.lastPlayer['local'], isTrue);
+  });
+
+  test('a load from another session replaces the first, which is told idle', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    await audio.handle(_tool, _load('p2', '2'));
+    final idle = page.of('audio.player').where((m) => m['session'] == 'p1').last;
+    expect(idle['state'], 'idle');
+    expect(audio.owner?.session, 'p2');
+  });
+
+  test('controls act only for the owning session', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    player.calls.clear();
+    await audio.handle(_tool, const AudioControl(session: 'p1', action: 'seek', value: 90));
+    await audio.handle(_tool, const AudioControl(session: 'p1', action: 'rate', value: 2));
+    await audio.handle(_tool, const AudioControl(session: 'p1', action: 'pause'));
+    await audio.handle(_tool, const AudioControl(session: 'p1', action: 'play'));
+    expect(player.calls, ['seek:90.0', 'rate:2.0', 'pause', 'play']);
+
+    player.calls.clear();
+    await audio.handle(_tool, const AudioControl(session: 'other', action: 'play'));
+    expect(player.calls, isEmpty);
+    expect(page.lastPlayer, containsPair('session', 'other'));
+    expect(page.lastPlayer, containsPair('state', 'idle'));
+
+    await audio.handle(_tool, const AudioControl(session: 'p1', action: 'stop'));
+    expect(player.calls, ['stop']);
+    expect(audio.owner, isNull);
+  });
+
+  test('a switched-off tool is ignored', () async {
+    final s = settings.current;
+    await settings.save(s.withTool(_tool, s.tool(_tool).copyWith(enabled: false)));
+    await audio.handle(_tool, _load('p1', '1'));
+    expect(player.calls, isEmpty);
+  });
+
+  test('downloads follow the parent setting; a page off the tool is dropped', () async {
+    await audio.handle(
+      _tool,
+      AudioDownloadRequest(track: track('1', page: 'https://archive.shiurim.torahlearningtools.com/r/1/')),
+    );
+    await audio.handle(_tool, AudioDownloadRequest(track: track('2', page: 'https://evil.example/2')));
+    expect(downloads.calls, [
+      'enqueue:shiurim:1:https://archive.shiurim.torahlearningtools.com/r/1/',
+      'enqueue:shiurim:2:null',
+    ]);
+    // Every attached page hears about the change.
+    expect(page.of('audio.downloads').last['items'], hasLength(2));
+
+    final s = settings.current;
+    await settings.save(s.withTool(_tool, s.tool(_tool).copyWith(prefs: const AudioPrefs(downloads: false).toPrefs())));
+    await audio.handle(_tool, AudioDownloadRequest(track: track('3')));
+    expect(downloads.calls, hasLength(2));
+  });
+
+  test('removing the download that is playing stops it', () async {
+    downloads.addDone(_tool, track('1'));
+    await audio.handle(_tool, _load('p1', '1'));
+    await audio.handle(_tool, const AudioRemove(id: '1'));
+    expect(player.calls.last, 'stop');
+    expect(downloads.calls, ['remove:1']);
+  });
+
+  test('pageLoaded resends the downloads and, for the owning tool, the player state', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    page.got.clear();
+    audio.pageLoaded(_tool);
+    expect(page.got.map((m) => m['type']), ['audio.downloads', 'audio.player']);
+  });
+
+  test('pauseFor and stopFor act only on the owning tool', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    await audio.pauseFor(ToolId.shiurimexplore);
+    await audio.stopFor(ToolId.shiurimexplore);
+    expect(player.calls, hasLength(1));
+    await audio.pauseFor(_tool);
+    expect(player.calls.last, 'pause');
+    expect(audio.isActiveFor(_tool), isFalse);
+    await audio.stopFor(_tool);
+    expect(player.calls.last, 'stop');
+    expect(page.lastPlayer['state'], 'idle');
+  });
+
+  test('playDownload plays a downloaded file as the tool\'s audio, then toggles it', () async {
+    downloads.addDone(_tool, track('7'));
+    final e = downloads.entries.single;
+    await audio.playDownload(_tool, e);
+    expect(audio.owner?.session, appSession);
+    expect(player.item!.local, isTrue);
+    await audio.playDownload(_tool, e);
+    expect(player.calls.last, 'pause');
+    await audio.playDownload(_tool, e);
+    expect(player.calls.last, 'play');
+  });
+}

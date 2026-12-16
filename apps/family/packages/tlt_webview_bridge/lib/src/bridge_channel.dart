@@ -10,6 +10,7 @@ import '../tlt_webview_bridge.dart';
 /// - `install` `{viewId, script, allowedOrigins}` → `"documentStart"` | `"fallback"`
 /// - `uninstall` `{viewId}`
 /// - `setKeepScreenOn` `{on}`
+/// - `excludeFromBackup` `{path}` (iOS: `isExcludedFromBackup`; Android: nothing, backup is off app-wide)
 ///
 /// Native → Dart: `onMessage` `{viewId, origin, isMainFrame, data}`. The native side already drops messages from
 /// other origins and subframes; this side checks again.
@@ -50,6 +51,8 @@ class BridgeChannel {
   }
 
   Future<void> setKeepScreenOn(bool on) => _channel.invokeMethod<void>('setKeepScreenOn', {'on': on});
+
+  Future<void> excludeFromBackup(String path) => _channel.invokeMethod<void>('excludeFromBackup', {'path': path});
 
   @visibleForTesting
   bool isInstalled(int viewId) => _views.containsKey(viewId);

@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
+import 'package:tlt_family/audio/audio_controller.dart';
 import 'package:tlt_family/core/catalog.dart';
 import 'package:tlt_family/core/change_log.dart';
 import 'package:tlt_family/core/parent_auth.dart';
@@ -253,6 +254,11 @@ class FakeToolPage implements ToolPage {
   @override
   Future<void> retry() async => retries++;
 
+  final List<Uri> opened = [];
+
+  @override
+  Future<void> open(Uri url) async => opened.add(url);
+
   @override
   Future<bool> canGoBack() async => canGoBackResult;
 
@@ -290,7 +296,7 @@ class FakeToolHost implements ToolHost {
 
 /// Everything a shell test needs, wired together.
 class Harness {
-  Harness({required FamilySettings settings, bool pinSet = true, Set<ToolId>? everLoaded})
+  Harness({required FamilySettings settings, bool pinSet = true, Set<ToolId>? everLoaded, this.audio})
     : settings = FakeSettingsStore(settings),
       auth = FakeParentAuth(pinSet: pinSet),
       everLoaded = MemoryEverLoadedStore(everLoaded);
@@ -309,6 +315,9 @@ class Harness {
   final List<Uri> opened = [];
   final List<bool> keepAwake = [];
 
+  /// Native audio, for the shiurim tools' tests (built over [settings] by the test).
+  AudioController? audio;
+
   Services get services => Services(
     settings: settings,
     time: time,
@@ -319,6 +328,7 @@ class Harness {
     reports: reports,
     timeSource: timeSource,
     serverClock: serverClock,
+    audio: audio,
   );
 
   ShellDeps get deps => ShellDeps(

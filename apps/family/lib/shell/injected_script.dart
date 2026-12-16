@@ -37,9 +37,10 @@ String buildInjectedScript(
   String platform = 'android',
   String version = appVersion,
   bool attachedEvent = false,
+  bool nativeAudio = true,
 }) {
   final origins = toolInfo(tool).origins.toList();
-  final data = initPayload(tool, s, platform: platform, version: version);
+  final data = initPayload(tool, s, platform: platform, version: version, nativeAudio: nativeAudio);
   return '''
 (function () {
   'use strict';
@@ -104,6 +105,7 @@ String buildInjectedScript(
     get time() { return time; },
     post: function (msg) { send(msg); }
   };
+  if (DATA.audio) global.audio = deepFreeze(DATA.audio);
   Object.freeze(global);
 
   function define(name, value) {

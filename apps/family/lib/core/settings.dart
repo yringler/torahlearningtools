@@ -115,6 +115,40 @@ class FlashcardsPrefs {
   String toString() => 'FlashcardsPrefs(listsOpenUpTo: $listsOpenUpTo, lockMix: $lockMix)';
 }
 
+/// The audio settings of a tool with ToolInfo.nativeAudio (the shiurim tools). Defaults: true, true.
+@immutable
+class AudioPrefs {
+  const AudioPrefs({this.downloads = true, this.backgroundAudio = true});
+
+  /// Classes may be downloaded for offline listening.
+  final bool downloads;
+
+  /// The native player keeps playing on Home, with the screen off or in the background; that time counts as the
+  /// tool's time. Off: leaving the tool pauses it, as with every other tool.
+  final bool backgroundAudio;
+
+  factory AudioPrefs.fromPrefs(Map<String, Object?> p) {
+    final d = p[SettingKey.downloads];
+    final b = p[SettingKey.backgroundAudio];
+    return AudioPrefs(downloads: d is bool ? d : true, backgroundAudio: b is bool ? b : true);
+  }
+
+  Map<String, Object?> toPrefs() => {SettingKey.downloads: downloads, SettingKey.backgroundAudio: backgroundAudio};
+
+  AudioPrefs copyWith({bool? downloads, bool? backgroundAudio}) =>
+      AudioPrefs(downloads: downloads ?? this.downloads, backgroundAudio: backgroundAudio ?? this.backgroundAudio);
+
+  @override
+  bool operator ==(Object other) =>
+      other is AudioPrefs && other.downloads == downloads && other.backgroundAudio == backgroundAudio;
+
+  @override
+  int get hashCode => Object.hash(downloads, backgroundAudio);
+
+  @override
+  String toString() => 'AudioPrefs(downloads: $downloads, backgroundAudio: $backgroundAudio)';
+}
+
 /// One tool's settings in a profile.
 @immutable
 class ToolSettings {
@@ -283,6 +317,9 @@ class FamilySettings {
 
   ByHeartPrefs get byHeart => ByHeartPrefs.fromPrefs(profile.tool(ToolId.byheart).prefs);
   FlashcardsPrefs get flashcards => FlashcardsPrefs.fromPrefs(profile.tool(ToolId.flashcards).prefs);
+
+  /// The audio settings of [id] (meaningful for tools with ToolInfo.nativeAudio).
+  AudioPrefs audio(ToolId id) => AudioPrefs.fromPrefs(profile.tool(id).prefs);
 
   /// Shorthands for the default profile.
   ToolSettings tool(ToolId id) => profile.tool(id);

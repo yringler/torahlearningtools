@@ -24,7 +24,19 @@
     { "message": { "type": "children", "children": [{ "id": "", "name": "No id" }] },
       "expected": { "type": "children", "children": [] } },
     { "message": { "__shell": "media", "playing": true },
-      "expected": { "__shell": "media", "playing": true } }
+      "expected": { "__shell": "media", "playing": true } },
+    { "message": {"type": "audio.load", "session": "p1", "track": {"id": "5411", "title": "  Tanya ch. 1 ", "artist": "Rabbi A", "album": "Tanya", "duration": 3600, "sources": [{"url": "https://chassidus.torahlearningtools.com/a/5411.mp3", "mime": "audio/mpeg", "src": "r2"}, {"url": "https://media.heichalapp.com/x.mp3"}], "page": "https://archive.shiurim.torahlearningtools.com/r/5411/"}, "url": "https://media.heichalapp.com/x.mp3", "start": 12, "rate": 5, "autoplay": true},
+      "expected": {"type": "audio.load", "session": "p1", "track": {"id": "5411", "title": "Tanya ch. 1", "artist": "Rabbi A", "album": "Tanya", "duration": 3600.0, "sources": [{"url": "https://chassidus.torahlearningtools.com/a/5411.mp3"}, {"url": "https://media.heichalapp.com/x.mp3"}], "page": "https://archive.shiurim.torahlearningtools.com/r/5411/"}, "url": "https://media.heichalapp.com/x.mp3", "start": 12.0, "rate": 3.0, "autoplay": true} },
+    { "message": {"type": "audio.control", "session": "p1", "action": "seek", "value": -4},
+      "expected": {"type": "audio.control", "session": "p1", "action": "seek", "value": 0.0} },
+    { "message": {"type": "audio.control", "session": "p1", "action": "pause"},
+      "expected": {"type": "audio.control", "session": "p1", "action": "pause"} },
+    { "message": {"type": "audio.download", "track": {"id": "z-3", "title": "", "sources": [{"url": "http://insecure.example/a.mp3"}, {"url": "https://anchor.fm/s/x.m4a"}]}},
+      "expected": {"type": "audio.download", "track": {"id": "z-3", "title": "z-3", "sources": [{"url": "https://anchor.fm/s/x.m4a"}]}} },
+    { "message": {"type": "audio.remove", "id": "5411"},
+      "expected": {"type": "audio.remove", "id": "5411"} },
+    { "message": {"type": "audio.query"},
+      "expected": {"type": "audio.query"} }
   ],
   "invalid": [
     "",
@@ -44,6 +56,13 @@
     "{\"type\":\"children\",\"children\":{}}",
     "{\"type\":\"children\",\"children\":[{\"id\":1,\"name\":\"x\"}]}",
     "{\"__shell\":\"media\"}",
-    "{\"__shell\":\"other\",\"playing\":true}"
+    "{\"__shell\":\"other\",\"playing\":true}",
+    "{\"type\":\"audio.load\",\"session\":\"p1\",\"track\":{\"id\":\"1\",\"title\":\"t\",\"sources\":[{\"url\":\"https://a.example/1.mp3\"}]},\"url\":\"https://b.example/2.mp3\",\"start\":0,\"rate\":1,\"autoplay\":true}",
+    "{\"type\":\"audio.load\",\"session\":\"\",\"track\":{\"id\":\"1\",\"title\":\"t\",\"sources\":[{\"url\":\"https://a.example/1.mp3\"}]},\"url\":\"https://a.example/1.mp3\",\"start\":0,\"rate\":1,\"autoplay\":true}",
+    "{\"type\":\"audio.control\",\"session\":\"p1\",\"action\":\"seek\"}",
+    "{\"type\":\"audio.control\",\"session\":\"p1\",\"action\":\"explode\"}",
+    "{\"type\":\"audio.download\",\"track\":{\"id\":\"1\",\"title\":\"t\",\"sources\":[{\"url\":\"http://a.example/1.mp3\"}]}}",
+    "{\"type\":\"audio.download\",\"track\":{\"id\":\"\",\"title\":\"t\",\"sources\":[{\"url\":\"https://a.example/1.mp3\"}]}}",
+    "{\"type\":\"audio.remove\"}"
   ]
 }

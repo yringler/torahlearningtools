@@ -59,6 +59,21 @@ public class TltWebviewBridgePlugin: NSObject, FlutterPlugin {
     case "setKeepScreenOn":
       UIApplication.shared.isIdleTimerDisabled = (args["on"] as? Bool) ?? false
       result(nil)
+    case "excludeFromBackup":
+      // Downloaded audio can be fetched again: keep it out of iCloud and device backups (App Review 2.23).
+      guard let path = args["path"] as? String else {
+        result(FlutterError(code: "bad_args", message: "path is required", details: nil))
+        return
+      }
+      var url = URL(fileURLWithPath: path)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      do {
+        try url.setResourceValues(values)
+        result(nil)
+      } catch {
+        result(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
+      }
     default:
       result(FlutterMethodNotImplemented)
     }

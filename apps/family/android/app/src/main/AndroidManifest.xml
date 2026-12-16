@@ -2,6 +2,12 @@
     <!-- The tools are web apps: the release build needs the network too (the template only adds it to
          debug and profile). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Native audio for the shiurim tools (docs/family-app/02-technical.md §3.6): audio_service's media
+         foreground service keeps playback going with the screen off. Play Console: declare the
+         mediaPlayback foreground service type. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <!-- No backup and no device transfer: the PIN hash, link token and settings stay on this device
          (docs/family-app/04-parent-auth.md §7.1). allowBackup=false alone still allows device transfer
          on Android 12+, hence dataExtractionRules. -->
@@ -34,6 +40,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service
+            android:name="com.ryanheise.audioservice.AudioService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService"/>
+            </intent-filter>
+        </service>
+        <receiver
+            android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON"/>
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

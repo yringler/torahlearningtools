@@ -13,6 +13,9 @@ abstract interface class ToolPageListener {
   /// The tools switched on now (for link decisions; read live, not from the snapshot).
   Set<ToolId> get enabledTools;
 
+  /// The app plays this tool's audio natively (the page gets `TLTFamily.audio`).
+  bool get nativeAudio;
+
   /// A well-formed message from the tool's own origin and main frame.
   void onMessage(ToShell message);
 
@@ -57,6 +60,9 @@ abstract interface class ToolPage {
 
   /// "Try again": reload the page that failed, or the tool's home.
   Future<void> retry();
+
+  /// Loads [url] when the tool may show it (its own hosts), else does nothing.
+  Future<void> open(Uri url);
 
   Future<bool> canGoBack();
   Future<void> goBack();
