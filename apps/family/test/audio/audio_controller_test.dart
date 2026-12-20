@@ -266,6 +266,9 @@ void main() {
     player.emit(const PlayerSnapshot(state: AudioPlayerState.loading, position: 796, duration: 1730));
     expect(page.lastPlayer, containsPair('id', '2'));
     expect(page.lastPlayer, containsPair('position', 30.0));
+    // The source loading, not yet playing: "loading", never "paused" (that reads as the listener pausing).
+    player.emit(const PlayerSnapshot(state: AudioPlayerState.paused, position: 796, duration: 1730));
+    expect(page.lastPlayer, containsPair('state', 'loading'));
     player.openGate!.complete();
     await next;
     expect(page.lastPlayer, containsPair('state', 'playing'));

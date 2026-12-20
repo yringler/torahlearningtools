@@ -70,6 +70,7 @@ class JustAudioPlayer implements NativePlayer {
 
   /// Between open() and its source being set: just_audio is idle then, which is not a release.
   bool _opening = false;
+  bool _openAutoplay = false;
 
   /// Counts open() and stop() calls: a stop that finishes after a newer open must not report "idle" over it.
   int _generation = 0;
@@ -91,6 +92,7 @@ class JustAudioPlayer implements NativePlayer {
     _failed = false;
     _opening = true;
     _openStart = start;
+    _openAutoplay = autoplay;
     _handler.mediaItem.add(
       MediaItem(
         id: item.id,
@@ -108,8 +110,10 @@ class JustAudioPlayer implements NativePlayer {
       // A local file is played as it is. A stream is resolved hop by hop, each hop checked against the audio hosts:
       // just_audio would follow redirects on its own, unchecked.
       final uri = item.local ? item.uri : await _resolve(item.uri);
+      // A newer open() or a stop() came while the redirects were resolved: setting this source now would interrupt
+      // the newer one's load ("Loading interrupted") and leave this one loaded instead.
+      if (!identical(_item, item)) return;
       await _player.setAudioSource(AudioSource.uri(uri), initialPosition: start > 0 ? _dur(start) : Duration.zero);
-      if (identical(_item, item)) _opening = false;
     } catch (e) {
       // A refused or missing file. A newer open() may have replaced this one: only report our own failure.
       if (!identical(_item, item)) return;
@@ -119,7 +123,10 @@ class JustAudioPlayer implements NativePlayer {
       _emit();
       return;
     }
-    if (autoplay && identical(_item, item)) unawaited(_player.play());
+    if (!identical(_item, item)) return;
+    _opening = false;
+    if (autoplay) unawaited(_player.play());
+    _emit();
   }
 
   /// The URL the stream finally comes from: a GET for its first byte, redirects followed by hand (audio_redirects.dart).
@@ -189,7 +196,13 @@ class JustAudioPlayer implements NativePlayer {
       };
     }
     if (_opening) {
-      return PlayerSnapshot(state: state, position: _openStart, duration: _item?.duration, rate: _player.speed);
+      // Not "paused" while the source loads to play: a page reads that as the listener pausing.
+      return PlayerSnapshot(
+        state: _failed ? AudioPlayerState.error : (_openAutoplay ? AudioPlayerState.loading : AudioPlayerState.paused),
+        position: _openStart,
+        duration: _item?.duration,
+        rate: _player.speed,
+      );
     }
     final d = _player.duration;
     return PlayerSnapshot(

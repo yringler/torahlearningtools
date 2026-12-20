@@ -63,6 +63,7 @@ class AudioController {
   /// Where the recording in [_opening] starts: the position reported until it has opened (the player may still
   /// report the previous file's, which a page would read as past this one's end).
   double _openingStart = 0;
+  bool _openingAutoplay = false;
 
   /// A stop that is still releasing the player: a load waits for it, or the stop's late "idle" would land on the new
   /// recording (Bedtime's next story is a stop and a load of the same session, back to back).
@@ -254,6 +255,7 @@ class AudioController {
     _opening = opened.future;
     _openCalled = false;
     _openingStart = start;
+    _openingAutoplay = autoplay;
     try {
       final stopping = _stopping;
       if (stopping != null) await stopping;
@@ -346,11 +348,18 @@ class AudioController {
           if (!_changes.isClosed) _changes.add(null);
           return;
         default:
-          _send(o.tool, _playerPayload(o, _opening != null ? s.copyWith(position: _openingStart) : s));
+          _send(o.tool, _playerPayload(o, _opening != null ? _whileOpening(s) : s));
       }
     }
     if (stateChanged && !_changes.isClosed) _changes.add(null);
   }
+
+  /// A snapshot while a recording opens: at its start, and "loading" rather than "paused" when it is to play (a
+  /// page reads "paused" as the listener pausing; Bedtime froze its sleep timer on it).
+  PlayerSnapshot _whileOpening(PlayerSnapshot s) => s.copyWith(
+    position: _openingStart,
+    state: s.state == AudioPlayerState.paused && _openingAutoplay ? AudioPlayerState.loading : null,
+  );
 
   void _pushDownloads() {
     final payload = _downloadsPayload();
