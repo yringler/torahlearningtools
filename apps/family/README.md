@@ -6,9 +6,10 @@ Learning Tools web apps in a native launcher. Design and plan: `docs/family-app/
 
 Two modes, stored as `FamilySettings.mode`:
 - **Open** (the default after the first-launch choice "Not now"): every tool is on, with no PIN and no time limits.
-  Links out still need a grown-up's answer (an adult question). A card on Home offers parental controls once.
-- **Child** (parental controls): a parent PIN, a parent area, per-tool choices and daily time limits. Links out need
-  the PIN. Turning it off in the parent area keeps the PIN, the email and the tool choices saved.
+  Links out are never opened: a link to another site is shown to copy, with no question. A card on Home offers parental
+  controls once.
+- **Child** (parental controls): a parent PIN, a parent area, per-tool choices and daily time limits. Links out are
+  never opened, so they need no PIN. Turning it off in the parent area keeps the PIN, the email and the tool choices saved.
 
 The package name and bundle id are permanent once the app is in a store. Never change them.
 

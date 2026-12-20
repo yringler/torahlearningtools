@@ -7,9 +7,11 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 
 import '../core/contract.dart';
+import 'audio_redirects.dart';
 import 'native_player.dart';
 
 /// Lock-screen skip sizes, the same as the web player's (packages/ui player core: 15 back, 30 forward).
@@ -58,6 +60,9 @@ class JustAudioPlayer implements NativePlayer {
 
   final AudioPlayer _player;
   final _Handler _handler;
+
+  /// Resolves the redirects of a streamed file before just_audio gets it (audio_redirects.dart).
+  final http.Client _client = http.Client();
   final StreamController<PlayerSnapshot> _snapshots = StreamController.broadcast();
   PlayerSnapshot _last = PlayerSnapshot.idle;
   PlayerItem? _item;
@@ -85,7 +90,10 @@ class JustAudioPlayer implements NativePlayer {
     _emit(force: const PlayerSnapshot(state: AudioPlayerState.loading, position: 0));
     try {
       await _player.setSpeed(rate);
-      await _player.setAudioSource(AudioSource.uri(item.uri), initialPosition: start > 0 ? _dur(start) : Duration.zero);
+      // A local file is played as it is. A stream is resolved hop by hop, each hop checked against the audio hosts:
+      // just_audio would follow redirects on its own, unchecked.
+      final uri = item.local ? item.uri : await _resolve(item.uri);
+      await _player.setAudioSource(AudioSource.uri(uri), initialPosition: start > 0 ? _dur(start) : Duration.zero);
     } catch (e) {
       // A refused or missing file. A newer open() may have replaced this one: only report our own failure.
       if (!identical(_item, item)) return;
@@ -95,6 +103,19 @@ class JustAudioPlayer implements NativePlayer {
       return;
     }
     if (autoplay && identical(_item, item)) unawaited(_player.play());
+  }
+
+  /// The URL the stream finally comes from: a GET for its first byte, redirects followed by hand (audio_redirects.dart).
+  Future<Uri> _resolve(Uri url) async {
+    final got = await sendAudioRequest(
+      _client,
+      url,
+      headers: {'Range': 'bytes=0-0'},
+    ).timeout(const Duration(seconds: 20));
+    unawaited(got.response.stream.drain<void>().catchError((_) {}));
+    final status = got.response.statusCode;
+    if (status != 200 && status != 206) throw AudioRedirectException('HTTP $status for ${url.host}');
+    return got.url;
   }
 
   @override

@@ -32,7 +32,7 @@ abstract interface class ToolPageListener {
   void onMainFrameError();
 
   /// A navigation the page was not allowed to make itself: [NavSwitchTo], [NavBlocked] with a tool, or
-  /// [NavExternal]. Silent blocks are not reported.
+  /// [NavCopyLink]. Silent blocks are not reported.
   void onNavigation(NavDecision decision);
 }
 

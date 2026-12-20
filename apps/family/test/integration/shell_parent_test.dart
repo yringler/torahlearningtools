@@ -14,7 +14,9 @@ import 'package:tlt_family/parent/parent_session_impl.dart';
 import 'package:tlt_family/parent/pin_pad_gate.dart';
 import 'package:tlt_family/parent/setup_flow.dart';
 import 'package:tlt_family/services.dart';
+import 'package:tlt_family/parent/ui/pin_pad.dart';
 import 'package:tlt_family/shell/app.dart';
+import 'package:tlt_family/shell/copy_link_sheet.dart';
 import 'package:tlt_family/shell/nav_policy.dart';
 import 'package:tlt_family/shell/shell_deps.dart';
 import 'package:tlt_family/time/time_engine_impl.dart';
@@ -32,7 +34,6 @@ class _World {
   final ParentSessionImpl session;
   final time = shell.FakeTimeEngine();
   final host = shell.FakeToolHost();
-  final List<Uri> opened = [];
 
   /// The time engine the services use: [time] unless a test sets a real one first.
   TimeEngine? engine;
@@ -53,10 +54,6 @@ class _World {
   late final ShellDeps deps = ShellDeps(
     toolHost: host,
     everLoaded: MemoryEverLoadedStore(),
-    openExternal: (uri) async {
-      opened.add(uri);
-      return true;
-    },
     keepScreenOn: (_) async {},
   );
 
@@ -303,17 +300,17 @@ void main() {
     await _end(tester);
   });
 
-  testWidgets('an external link behind the real pad', (tester) async {
+  testWidgets('an off-list link shows the copy sheet, with no PIN pad and nothing opened', (tester) async {
     final w = await _world();
     await _start(tester, w);
     await tester.tap(_tile);
     await tester.pumpAndSettle();
     final mail = Uri.parse('mailto:hello@example.com');
-    w.host.last.listener.onNavigation(NavExternal(mail));
+    w.host.last.listener.onNavigation(NavCopyLink(mail));
     await tester.pumpAndSettle();
-    expect(find.text('Open mailto outside the app?'), findsOneWidget);
-    await typePin(tester, Harness.pin);
-    expect(w.opened, [mail]);
+    expect(find.byType(CopyLinkSheet), findsOneWidget);
+    expect(find.text('This link opens outside the app'), findsOneWidget);
+    expect(find.byType(PinPad), findsNothing);
     expect(w.session.unlocked, isFalse);
     await _end(tester);
   });

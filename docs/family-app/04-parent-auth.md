@@ -133,7 +133,9 @@ offline. Every flow writes a line to the local parent log (§7.3).
 
 No PIN-set notice is sent in setup: the code email of §5.5 already tells the inbox that this device was linked.
 
-### 5.2 Unlock (the Parents button, "add 15 minutes", links out)
+### 5.2 Unlock (the Parents button, "add 15 minutes", a tool's own grown-up prompt)
+
+Links out don't use this: they are never opened, so there is no PIN for them (`05-open-mode.md` §5, `06-allowlist.md`).
 - Local check of the PIN. Right: open the parent area, reset the wrong-try counter, and **cancel any pending
   recovery code** on the device (forget the recovery request id).
 - Wrong: tries 1–4 no delay; then 30 s, 1 min, 5 min, 15 min, then 1 h per try (no permanent lockout: a child must

@@ -60,9 +60,10 @@ only in debug builds).
       to Home; it never closes the app from inside a tool. iOS: swipe back works inside the tool; Home is the bar's
       button.
 - [ ] A link to another enabled tool switches tools; a link to a disabled tool shows "Ask a parent".
-- [ ] **`url_launcher`.** An outbound link (e.g. a `mailto:` or an external site in a tool) asks for the PIN in
-      parental-controls mode, or the adult question in open mode (§9), then opens in the browser or mail app. Cancel
-      leaves the user in the tool.
+- [ ] **Copy sheet.** An outbound link (e.g. a `mailto:` or an external site in a tool) is never opened: the sheet
+      "This link opens outside the app" shows the address, with no PIN and no question, in both modes. "Copy link"
+      puts the address on the clipboard and shows "Copied". The browser and mail app do not open. A link to an owner
+      site (e.g. `rabbigoldsteinstories.torahlearningtools.com`) loads inside the tool.
 - [ ] `https://torahlearningtools.com/privacy` and `/delete-account` open inside the app without the PIN.
 
 ## 5. No third-party requests
@@ -129,9 +130,8 @@ Run on the same iOS and Android devices as above. Start each item from a fresh i
 - [ ] **Open mode has no time counting.** Use a tool for 3 minutes in open mode. No time bar, no warning, no
       time's-up screen at any point. Later, after "Set up parental controls" (below), the parent area shows no minutes
       for that open-mode session.
-- [ ] **Open mode: a link out asks the adult question, not the PIN.** In a tool, tap a `mailto:` or external link: the
-      prompt reads "Open {host} outside the app?" with "What is 7 × 8?". A wrong answer asks a new question. "Stay in
-      the app" leaves the user in the tool.
+- [ ] **Open mode: a link out shows the copy sheet, with no question.** In a tool, tap a `mailto:` or external link:
+      the sheet appears at once. Nothing opens, and the tool stays underneath.
 - [ ] **Open mode: the Parents button asks the adult question,** then opens the Parents page: "Parental controls: off",
       the "Set up parental controls" button, and "About this app". There is no PIN screen anywhere on this page.
 - [ ] **Set up parental controls from open mode.** Adult check → PIN (choose, then repeat) → email step (skipped if

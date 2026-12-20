@@ -5,7 +5,7 @@ Torah Learning Tools is a small app around our own first-party catalog of childr
 - a native Home screen that works offline;
 - an optional parental-controls mode: a parent PIN and a native parent area (also offline) with tools on/off, a daily time limit per tool and a daily total, settings the child cannot change (e.g. fix By Heart to one child, hide guest mode or the library, lock Flashcards lists beyond the class's), today's and this week's minutes, and a change log;
 - a native time bar, a 2-minute warning and a time's-up screen in that mode; only the parent can add 15 minutes;
-- a closed catalog: every tool stays on its own host, and any link out of the app is behind a parental gate (the parent PIN in parental-controls mode, a grown-up question in open mode);
+- a closed catalog: every tool stays on its own host, the owner's own sites (torahlearningtools.com subdomains and shaarhayichudresources.com) load inside the app, and any other link is shown to copy and never opened;
 - native offline screens.
 
 TWO MODES: FIRST LAUNCH
@@ -25,7 +25,7 @@ Then the Parents button on Home opens the parent area with that PIN. To see a ti
 To return to open mode: parent area → "Turn off parental controls", then enter the PIN. The PIN stays saved.
 
 LINKS OUT
-In open mode, a link out of the app (for example a mailto: link or an external site) asks a simple adult question, a multiplication, before it opens. In parental-controls mode it asks for the PIN.
+The app never opens a link outside itself: no browser and no mail app. A link to another site or an email address (for example a mailto: link) is shown in a sheet with the address and a "Copy link" button, in both modes. No gate is asked, because nothing leaves the app. The sheet says: "To open it, copy the link and open it in your browser." The owner's own sites load inside the tool.
 
 AUDIO IN THE BACKGROUND (STORIES AND SHIURIM)
 Kids' Stories, Bedtime Stories, Story Library, and the Chassidus Shiurim Archive, Explore the Shiurim and Shiurim Collections play recorded audio with native audio, so playback continues with the screen off or when the user switches apps, with media controls on the lock screen and in the notification (Android: a mediaPlayback foreground service). The user starts and stops playback. In parental-controls mode a parent can turn background audio and downloads on or off per tool. Downloads are stored in the app's own storage for offline listening. To try it: open Chassidus Shiurim Archive from Home, play any shiur, then lock the screen.

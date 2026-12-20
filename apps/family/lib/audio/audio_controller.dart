@@ -10,9 +10,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../core/catalog.dart';
+import '../core/allowed_hosts.dart';
 import '../core/contract.dart';
 import '../core/settings.dart';
-import 'audio_hosts.dart';
 import 'download_store.dart';
 import 'native_player.dart';
 
@@ -159,7 +159,7 @@ class AudioController {
   }) async {
     final file = downloads.fileFor(track.id);
     final local = file != null;
-    if (!local && !isAllowedAudioUrl(url)) {
+    if (!local && !AllowedHosts.isAudioUrl(url)) {
       // Not a host the app fetches from: the page's player falls back to its next source.
       _send(tool, {
         ...fromShellAudioPlayer(

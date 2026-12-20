@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tlt_webview_bridge/tlt_webview_bridge.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/catalog.dart';
 import '../core/parent_auth.dart';
@@ -86,7 +85,6 @@ class ShellDeps {
   const ShellDeps({
     required this.toolHost,
     required this.everLoaded,
-    required this.openExternal,
     required this.keepScreenOn,
     this.setupBuilder = defaultSetup,
     this.parentAreaBuilder = defaultParentArea,
@@ -97,15 +95,11 @@ class ShellDeps {
   factory ShellDeps.production() => ShellDeps(
     toolHost: const WebViewToolHost(),
     everLoaded: PrefsEverLoadedStore(SharedPreferencesAsync()),
-    openExternal: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
     keepScreenOn: TltWebViewBridge.setKeepScreenOn,
   );
 
   final ToolHost toolHost;
   final EverLoadedStore everLoaded;
-
-  /// Opens a link outside the app (after the parent gate).
-  final Future<bool> Function(Uri uri) openExternal;
 
   /// Keep the screen awake while media plays in the visible tool.
   final Future<void> Function(bool on) keepScreenOn;
@@ -116,7 +110,8 @@ class ShellDeps {
   /// The Parents page in open mode (behind the adult check), with its set-up entry and About.
   final OpenParentsBuilder openParentsBuilder;
 
-  /// The gate for links out and the Parents button in open mode: the adult check, not the PIN.
+  /// The gate for the Parents button in open mode: the adult check, not the PIN. Links out have no gate at all
+  /// (the app never opens one; the copy sheet shows it instead).
   final ParentGate adultGate;
 
   static Widget defaultSetup(BuildContext context, Services services, VoidCallback onDone) =>

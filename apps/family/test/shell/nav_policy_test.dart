@@ -47,24 +47,51 @@ void main() {
       expect(main('https://torahlearningtools.com/delete-account.html?x#y'), const NavAllow());
     });
 
-    test('the landing page and other sites go outside, behind the PIN', () {
-      expect(main('https://torahlearningtools.com/'), NavExternal(Uri.parse('https://torahlearningtools.com/')));
-      expect(main('https://www.torahlearningtools.com/privacy'), isA<NavExternal>());
-      expect(main('https://example.com/'), NavExternal(Uri.parse('https://example.com/')));
-      expect(main('http://example.com/'), isA<NavExternal>());
-      expect(main('https://play.google.com/store/apps/details?id=x'), isA<NavExternal>());
-      expect(main('https://evil.com/byheart.torahlearningtools.com'), isA<NavExternal>());
-      expect(main('https://byheart.torahlearningtools.com.evil.com/'), isA<NavExternal>());
+    test('the owner\'s other sites load in the current tool\'s view', () {
+      expect(main('https://torahlearningtools.com/'), const NavAllow());
+      expect(main('https://www.torahlearningtools.com/privacy'), const NavAllow());
+      expect(main('https://rabbigoldsteinstories.torahlearningtools.com/support/'), const NavAllow());
+      expect(main('https://kids.torahlearningtools.com/'), const NavAllow());
+      expect(main('https://missions.torahlearningtools.com/x?y#z'), const NavAllow());
+      expect(main('https://www.shaarhayichudresources.com/'), const NavAllow());
+      expect(main('https://shaarhayichudresources.com/', current: ToolId.shiurim), const NavAllow());
     });
 
-    test('mailto:, tel: and intent: go outside, behind the PIN', () {
-      expect(main('mailto:someone@example.com'), NavExternal(Uri.parse('mailto:someone@example.com')));
-      expect(main('tel:+15551234'), isA<NavExternal>());
-      expect(main('intent://scan/#Intent;scheme=zxing;end'), isA<NavExternal>());
+    test('other sites, http and look-alike hosts are shown to copy, never loaded', () {
+      expect(main('https://example.com/'), NavCopyLink(Uri.parse('https://example.com/')));
+      expect(main('http://example.com/'), isA<NavCopyLink>());
+      expect(main('https://play.google.com/store/apps/details?id=x'), isA<NavCopyLink>());
+      expect(main('https://www.thelivingsidrah.com/order/'), isA<NavCopyLink>());
+      expect(main('https://www.sefaria.org/Mishnah_Berakhot.1.1'), isA<NavCopyLink>());
+      expect(main('https://evil.com/byheart.torahlearningtools.com'), isA<NavCopyLink>());
+      expect(main('https://byheart.torahlearningtools.com.evil.com/'), isA<NavCopyLink>());
+      expect(main('https://eviltorahlearningtools.com/'), isA<NavCopyLink>());
+      expect(main('https://torahlearningtools.com@evil.com/'), isA<NavCopyLink>());
     });
 
-    test('a catalog host over http is not that tool', () {
-      expect(main('http://chederflashcards.torahlearningtools.com/'), isA<NavExternal>());
+    test('owner hosts over http, another port or with user info are shown to copy', () {
+      expect(main('http://kids.torahlearningtools.com/'), isA<NavCopyLink>());
+      expect(main('https://kids.torahlearningtools.com:8443/'), isA<NavCopyLink>());
+      expect(main('https://user@kids.torahlearningtools.com/'), isA<NavCopyLink>());
+    });
+
+    test('Turnstile is never loaded, even as a main-frame link', () {
+      expect(main('https://challenges.cloudflare.com/x'), isA<NavCopyLink>());
+    });
+
+    test('mailto:, tel: and intent: are shown to copy, never opened', () {
+      expect(main('mailto:someone@example.com'), NavCopyLink(Uri.parse('mailto:someone@example.com')));
+      expect(main('tel:+15551234'), isA<NavCopyLink>());
+      expect(main('intent://scan/#Intent;scheme=zxing;end'), isA<NavCopyLink>());
+    });
+
+    test('a catalog host over http is not that tool, and is shown to copy', () {
+      expect(main('http://chederflashcards.torahlearningtools.com/'), isA<NavCopyLink>());
+    });
+
+    test('audio hosts are not pages: a main-frame link to them is shown to copy', () {
+      expect(main('https://media.heichalapp.com/x.mp3', current: ToolId.shiurim), isA<NavCopyLink>());
+      expect(main('https://anchor.fm/s/4a0fa010/podcast/play/x.m4a'), isA<NavCopyLink>());
     });
 
     test('javascript:, data:, blob:, file: and about: are dropped silently', () {
@@ -113,10 +140,6 @@ void main() {
       );
     });
 
-    test('hotlinked audio hosts go outside, behind the PIN', () {
-      expect(main('https://media.heichalapp.com/x.mp3', current: ToolId.shiurim), isA<NavExternal>());
-    });
-
     test('subframes on either of the archive tool hosts are allowed', () {
       expect(sub('https://archive.shiurim.torahlearningtools.com/x', current: ToolId.shiurim), const NavAllow());
       expect(sub('https://explore.shiurim.torahlearningtools.com/', current: ToolId.shiurim), const NavBlocked());
@@ -151,6 +174,7 @@ void main() {
       expect(sub('https://www.youtube.com/embed/x'), const NavBlocked());
       expect(sub('mailto:a@b.c'), const NavBlocked());
       expect(sub('http://byheart.torahlearningtools.com/'), const NavBlocked());
+      expect(sub('https://kids.torahlearningtools.com/'), const NavBlocked());
     });
   });
 }

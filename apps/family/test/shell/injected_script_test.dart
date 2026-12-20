@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tlt_family/core/allowed_hosts.dart';
 import 'package:tlt_family/core/catalog.dart';
 import 'package:tlt_family/core/contract.dart';
 import 'package:tlt_family/core/settings.dart';
@@ -59,12 +60,28 @@ void main() {
     ]);
   });
 
-  test('the subframe CSP is added after the origin and frame checks, before the global', () {
+  test('the page CSP is added after the origin and frame checks, before the global', () {
     final script = buildInjectedScript(ToolId.byheart, base);
     final csp = script.indexOf("m.httpEquiv = 'Content-Security-Policy';");
     expect(csp, greaterThan(script.indexOf('if (window.top !== window) return;')));
     expect(csp, lessThan(script.indexOf("define('TLTFamily'")));
-    expect(embedded(script, 'CSP'), "frame-src 'self'; object-src 'none'");
+    expect(embedded(script, 'CSP'), AllowedHosts.pageCsp());
+  });
+
+  test('the page CSP comes from the allowlist: media, connect and frames are confined to it', () {
+    final csp = AllowedHosts.pageCsp();
+    final directives = {
+      for (final d in csp.split(';').map((d) => d.trim()).where((d) => d.isNotEmpty))
+        d.split(' ').first: d.split(' ').skip(1).toList(),
+    };
+    expect(directives['frame-src'], ["'self'"]);
+    expect(directives['object-src'], ["'none'"]);
+    expect(directives['media-src'], containsAll(["'self'", 'blob:', 'https://storiesmedia.torahlearningtools.com']));
+    expect(directives['media-src'], contains('https://dcs-cached.megaphone.fm'));
+    expect(directives['connect-src'], contains('https://stats.torahlearningtools.com'));
+    expect(directives['connect-src'], contains('https://storiesmedia.torahlearningtools.com'));
+    expect(csp, isNot(contains('challenges.cloudflare.com')));
+    expect(csp, isNot(contains('*')));
   });
 
   test('page-controlled strings enter only through jsonEncode', () {

@@ -10,8 +10,9 @@ Owner decisions already taken (not re-opened here):
 - The app stays **positioned as a kids' app** (iOS Kids category, ages 6–8; Play Families). All content, including the
   shiurim, is Torah content the owner is comfortable with. Parental controls sit on top, always available. Do **not**
   switch to "mixed audience".
-- The rules Kids and Families strictly require still apply in open mode, in particular the **gate before links out**
-  (§5.2) and no purchases.
+- The rules Kids and Families strictly require still apply in open mode: nothing takes a child outside the app, and no
+  purchases. Links out are never opened, in either mode: a link is shown to copy, so **no gate is needed** for it
+  (§2.4, §5, `06-allowlist.md`).
 
 ---
 
@@ -25,12 +26,12 @@ Owner decisions already taken (not re-opened here):
 | Always findable | The **Parents** button stays in the Home header in both modes. In open mode it opens the **Parents** page (set-up entry, About). In child mode it opens the parent area (which has the same entry: "Turn off parental controls"). |
 | Open mode: tools | **All catalog tools are on**, including Story Library and the three shiurim tools. No hiding in open mode. A parent who wants fewer tools uses child mode. |
 | Open mode: limits and counting | No limits, no time's-up screen, no tile labels, **no time counting at all** (nothing written to `family.v1.usage`). The parent summary is a child-mode feature. |
-| Open mode: links out | Still gated, with the **adult check** (the multiplication question already in setup), not the PIN. Gate copy: "Open {host} outside the app? Answer this to continue." |
+| Open mode: links out | **Never opened.** A link to another site or an email address shows a sheet with the address to copy (`06-allowlist.md` §3.2). No gate, in either mode. |
 | Open mode: Parents page | Behind the same adult check. Shows "Parental controls: off", the set-up entry, and About. |
 | Switching to child | Reuse the existing setup flow (adult check → PIN → optional email → tools → done). If a PIN is already stored, the flow asks for it instead of choosing one. |
 | Switching to open | From the child parent area, behind the PIN, with a confirm screen that explains what happens. **Keeps** the PIN, the linked email, and the per-tool settings (dormant). Logged. |
 | Existing installs | `setupDone && PIN set` and no `mode` field → `child`. Nothing changes for them. |
-| Kids/Families | Positioning unchanged. Links out are gated in both modes. No purchases. Store answers need the edits in §8. |
+| Kids/Families | Positioning unchanged. Links out are never opened, in both modes, so no gate is needed. No purchases. Store answers need the edits in §8. |
 
 ---
 
@@ -140,7 +141,7 @@ After the card is dismissed, the only way back is the **Parents** button. That i
   minutes".
 - System back: back inside the tool, then Home (unchanged).
 - Links to another catalog tool switch tools directly (every tool is enabled, so `decide()` returns `NavSwitchTo`).
-- Links out (any other site, `mailto:`, `tel:`): the **adult check** gate (§2.4), then the external app.
+- Links out (any other site, `mailto:`, `tel:`): the copy sheet, never opened, with no gate (`06-allowlist.md`).
 - Story tools that need the network: the "Needs internet" screen is unchanged. It is not a parental block.
 
 ### 2.3 Parents page in open mode (wireframe)
@@ -167,25 +168,26 @@ Opened by the Parents button, behind the adult check (§2.4):
 - If the device was switched off from child mode before, this page shows the same card; it does not mention the
   stored PIN.
 
-### 2.4 The adult check (what it does now, and in open mode)
+### 2.4 The adult check (the open-mode Parents button and set-up)
 
 Today the adult check is only in setup (`setup_flow.dart`, `_Step.adult`): a multiplication question (6–12 × 6–12).
-In this design it has **two** jobs and becomes a reusable widget (`AdultCheckGate`, §6):
+It is a reusable widget (`AdultCheckGate`, §6) with one job in open mode:
 
-1. **Gate for links out, in open mode.** This is the parental gate the Kids category requires. The Apple and Play rules
-   both accept a simple question that a young child cannot easily answer. A wrong answer asks a new question (as now).
-   Gate copy:
-   - Title: **Open {host} outside the app?**
+1. **Gate for entering the open-mode Parents page and child setup.** Same widget, same copy as today's setup step. A
+   wrong answer asks a new question (as now).
+   - Title: the reason the shell gives, for example **Parents only: answer this to continue.**
    - Body: **Answer this to continue. A grown-up can do this.**
    - Question: **What is 7 × 8?** Answer field, Continue, Cancel.
    - Cancel: **Stay in the app**.
-2. **Gate for entering child setup and the open-mode Parents page.** Same widget, same copy as today's setup step.
 
-In child mode the links-out gate stays the PIN (unchanged). The adult check is never used as the child-mode gate.
+Links out no longer use a gate. In the first version of this design the adult check guarded them. It was dropped when
+the owner decided that the app never opens a link outside itself (`06-allowlist.md` §3.2): there is nothing to guard,
+so the Kids category rule on links out is met by the app's behaviour, not by a question. In child mode the PIN is used
+for the parent area and the time bonus, never for links.
 
 Honest limit: a child who can multiply can pass the adult check and reach the Parents page or start child setup. That is
-the same limit as today's setup, and the owner has accepted it: the protected thing in open mode is only the links out.
-Child setup can't lock a child out (the PIN is chosen by whoever runs setup; there is no lockout risk for the child).
+the same limit as today's setup, and the owner has accepted it. Child setup can't lock a child out (the PIN is chosen by
+whoever runs setup; there is no lockout risk for the child).
 
 ### 2.5 Does the time engine run in open mode?
 
@@ -268,7 +270,7 @@ Tapping the row opens a full confirm screen:
 |  - all tools, with no time limits                |
 |  - the Parents button opens About and the        |
 |    set-up page, not the PIN                      |
-|  - links out still need a quick question         |
+|  - links out: shown to copy, never opened        |
 |                                                  |
 |  Your PIN, parent email and tool choices stay    |
 |  saved here. Turn controls back on at any time.  |
@@ -314,12 +316,15 @@ already in child setup.
 
 ### 5.1 Child mode (unchanged)
 
-Links out: the PIN (`ParentGate`, `PinPadGate`) as today. `04-parent-auth.md` §5.2 applies.
+Links out: never opened, so no PIN: a link shows the copy sheet (`06-allowlist.md`). The PIN stays for the parent area,
+the time bonus and a tool's own "a grown-up is needed" (`ParentGate`, `PinPadGate`). `04-parent-auth.md` §5.2 applies
+to those, not to links.
 
 ### 5.2 Open mode
 
-Links out: `AdultCheckGate` (§2.4). The shell builds the gate by mode: `services.gate` in child mode, `AdultCheckGate` in
-open mode. The `ParentGate` interface does not change, so `tool_screen.dart` only needs to pick the gate.
+Links out: no gate. The copy sheet (`copy_link_sheet.dart`) opens the same way in both modes. The shell still builds the
+gate by mode for the Parents button and for a tool's own "a grown-up is needed": `services.gate` in child mode,
+`AdultCheckGate` in open mode. The `ParentGate` interface does not change.
 
 Also gated in open mode: the Parents button (adult check), and the open-mode Parents page. Nothing else needs a gate.
 No purchases exist in v1.
@@ -352,8 +357,8 @@ mode shows the same page with one extra paragraph.
   This is the "where is it" answer the owner asked for: it is in About too.
 - **Privacy policy**: opens `https://torahlearningtools.com/privacy` in the in-app legal page (allowed by
   `isInAppPage`), not in the browser.
-- **Contact us**: `mailto:` to a support address. Launching it is a link out, so it is gated (open: adult check; child: PIN).
-  **Owner to supply the address** (open question 3).
+- **Contact us**: shows the support address in the copy sheet (`06-allowlist.md` §3.2). It is not opened as a `mailto:`
+  link, so there is no gate, in either mode.
 - **Open-source licences**: Flutter's `showLicensePage`.
 - Child-mode addition, under the first paragraph: "Use Screen Time (iPhone and iPad) or Family Link (Android) for bedtimes
   and to stop the app being deleted: deleting and reinstalling it resets the PIN and every setting here." (Already in
@@ -486,8 +491,8 @@ Points the store forms must reflect (edits to `apps/family/docs/store-answers.md
 
 | Where | Change |
 |---|---|
-| Kids, age rating (iOS) | Keep "Made for Kids → Ages 6–8". Parental controls: **Yes** (still true). Unrestricted web access: **No** (still true, with the gate below). |
-| Links out (iOS 1.3 / Play Families) | Text currently says "links out are behind the parent PIN". Change to: "Links out are behind a parental gate: a PIN in child mode, a grown-up question in open mode. Nothing opens outside the app without it." |
+| Kids, age rating (iOS) | Keep "Made for Kids → Ages 6–8". Parental controls: **Yes** (still true). Unrestricted web access: **No** (the tools and the owner's own sites only; other links are never opened). |
+| Links out (iOS 1.3 / Play Families) | Links out are never opened: a link is shown with its address to copy, with no gate, because nothing leaves the app (`store-answers.md`, `06-allowlist.md` §3.2). |
 | App description | Say that the app has a default open mode for parents and a child mode with the parental controls, and that all content is Torah learning. Do not promise "children only". |
 | Review notes (`apps/family/metadata/ios/review_notes.txt`) | Add: how to reach child mode (Parents → Set up parental controls), the demo PIN, and that open mode is the first-launch default ("Not now"). Name the gate in open mode. The Kids reviewer must see both modes. |
 | Play Families self-declaration | Keep "designed for families / children". Answer the Families questions as for the child mode; open mode adds no ads, SDKs or data collection. |
@@ -497,13 +502,12 @@ Points the store forms must reflect (edits to `apps/family/docs/store-answers.md
 ### 8.2 Risks to say out loud
 
 - A reviewer may read "open by default with 30,000 shiurim" as adult content in a Kids-category app. Mitigation: the review
-  notes say the content is Torah learning, the shiurim are a tool the parent can turn off, and the adult-check gate is on
-  every link out. Owner has accepted this.
+  notes say the content is Torah learning, the shiurim are a tool the parent can turn off, and no link ever leaves the
+  app (a link is shown to copy). Owner has accepted this.
 - Play Families policy text and Apple's Kids guidance change; the gate requirement wording above must be re-checked
   against the current text before submission (not verified here, as this design had no access to the live policies).
-- The adult check is a weaker gate than a PIN. Accepted for links out in open mode, because a PIN does not exist there.
-  If review objects, the fallback is a PIN prompt the first time a link is tapped in open mode (one time, then the same
-  check). Not recommended unless review asks.
+- The adult check is a weaker gate than a PIN. It now guards only the open-mode Parents button and set-up. Links out no
+  longer have a gate in either mode (`06-allowlist.md`), so there is no fallback to a PIN for links.
 
 ---
 
@@ -544,7 +548,7 @@ first. Ownership keeps the overlap to the frozen core files.
 - Uses from B: `SetupFlow`, `OpenParentsPage`, `AdultCheckGate`, `ParentArea` (unchanged signatures).
 - Tests (widget): first launch shows Screen A; "Not now" lands on Home with all eight tools and no PIN prompt; the card
   shows once and stays closed after X and an app restart; child-mode Home unchanged (golden or existing tests); links out
-  in open mode open the adult check, not the PIN; a route test for each mode and the resume-setup case.
+  in open mode show the copy sheet with no gate; a route test for each mode and the resume-setup case.
 
 ### Package 2: parent side (B's files)
 
@@ -602,10 +606,11 @@ Merge order: step 0, then 2, then 1, then 3 (so the shell compiles against finis
    let adults switch them on from the Parents page.
 2. **DECIDED: keep the PIN and email dormant when turning controls off.** Recommended: keep both (dormant, §4.4). Alternative: wipe the
    PIN; the parent chooses a new one next time.
-3. **DECIDED: "Contact us" is admin@torahlearningtools.com** (the About row opens a `mailto:`, gated as in §5.3). Recommended: a support address on
-   `torahlearningtools.com` (for example, a mailbox you already have). Until then the row is hidden.
-4. **DECIDED: links out in open mode use the adult check (math question) as the gate.** Recommended: yes (§2.4), with the PIN kept for child mode. Check
-   it against the current Apple and Play text before submission (§8.2). Fallback: a one-time PIN prompt, if review asks.
+3. **DECIDED: "Contact us" is admin@torahlearningtools.com.** The About row shows the address in the copy sheet, not as a
+   `mailto:` link (§5.3). Recommended: a support address on `torahlearningtools.com` (for example, a mailbox you already have).
+4. **DECIDED (2026-12-20, supersedes the earlier answer): links out have no gate, in either mode.** They are never
+   opened; the address is shown to copy (`06-allowlist.md`). The adult check stays for the open-mode Parents button and
+   set-up (§2.4). Check the copy-only behaviour against the current Apple and Play text before submission (§8.2).
 
 5. **DECIDED: positioning stays Kids category / Families policy** (no change to the store category; §8).
 

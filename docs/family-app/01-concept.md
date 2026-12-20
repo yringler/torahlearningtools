@@ -62,8 +62,9 @@ the contract (§4) is warned first so it can save; one that does not is simply c
 **Blocked tool.** Normally unreachable because its tile is gone. If the child arrives another way (an old
 notification, a link from another tool), the same kind of screen says "Ask a parent to turn this on."
 
-**Links out of a tool.** Links to another tool in the catalog switch tools if that tool is allowed. Everything
-else (other sites, `mailto:`) asks for the parent PIN before leaving the app.
+**Links out of a tool.** Links to another tool in the catalog switch tools if that tool is allowed. The owner's own
+sites open inside the tool. Everything else (other sites, `mailto:`) is never opened: the app shows its address in a
+sheet to copy, with no PIN and no question, because the app never leaves (`06-allowlist.md`).
 
 **No network.** Home is native and always opens. By Heart and Flashcards already work offline after their first
 online use, so their tiles open normally. A tool that has never been loaded, or that needs streaming (the story
@@ -287,7 +288,8 @@ where these parents look and it is the standard reviewers will apply to an app f
 - **No third-party analytics, ads or scripts** in the shell or the tools as loaded in the app. A search of this repo
   found no analytics in By Heart or Flashcards. Cloudflare Turnstile on By Heart's sign-in does not load inside the
   app (`02-technical.md` §6). The stories sites are outside this repo and need the same check.
-- **A parental gate before any link out or purchase.** The PIN (§3.1) covers it. The shell blocks by default.
+- **No link out, and no purchase.** A link out is never opened (it is shown to copy), so no parental gate is needed for
+  it. The PIN (§3.1) guards the parent area and time bonuses. The shell blocks by default.
 - **A privacy policy and minimal data.** The shell itself collects only one optional item: a parent email, typed
   behind the PIN, used only for that parent's own PIN recovery and notices. Removing it in the parent area deletes
   it from the server. Nothing about the child is sent. By Heart's account (a parent's email) is the other personal

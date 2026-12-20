@@ -11,8 +11,9 @@ Two owner decisions recorded here: **Turnstile is not used in the app** (approve
 Kids category, ages 6–8** on iOS and under the **Families policy** on Play (the plan's recommendation, 01 §8 Q1).
 
 The app opens in **open mode** by default (no PIN, no time limits, all tools on). **Parental controls** are an optional
-mode the parent turns on (PIN, tool choice, time limits). Links out are gated in both modes: the PIN with parental
-controls on, a grown-up question (the adult check) in open mode. See `docs/family-app/05-open-mode.md`.
+mode the parent turns on (PIN, tool choice, time limits). Links out are never opened, in either mode: a link to another
+site is shown with its address to copy, with no gate, because the app never leaves. See `docs/family-app/05-open-mode.md`
+and `docs/family-app/06-allowlist.md`.
 
 ## What the app sends anywhere
 
@@ -52,8 +53,8 @@ Functionality.
   guidelines 1.3 and 5.1.4.
 - Age rating questionnaire: **None** for every content item (violence, horror, mature themes, profanity, gambling,
   contests, medical, alcohol/tobacco/drugs, sexual content, nudity). User-generated content: **No**. Messaging or
-  chat: **No**. Advertising: **No**. Unrestricted web access: **No** (each tool stays on its own host; links out are
-  behind a parental gate: the parent PIN with parental controls on, a grown-up question in open mode). Parental controls: **Yes**. Age assurance: **No**. Expected rating: **4+**.
+  chat: **No**. Advertising: **No**. Unrestricted web access: **No** (each tool stays on its own host, with the owner's
+  own sites; any other link is shown to copy and is never opened, so no parental gate is needed). Parental controls: **Yes**. Age assurance: **No**. Expected rating: **4+**.
 - Content rights: all content is ours (no third-party content).
 - Export compliance: uses only standard HTTPS (exempt). `ios/Runner/Info.plist` sets
   `ITSAppUsesNonExemptEncryption = NO`, so TestFlight doesn't ask per build.

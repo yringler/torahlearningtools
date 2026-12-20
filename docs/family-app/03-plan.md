@@ -33,8 +33,10 @@ In:
    - The time's-up overlay, with Home and "Parent: add 15 minutes" (behind the PIN, today only).
    - "Ask a parent to turn this on."
    - "Needs internet", with Try again and Home.
-7. **Links.** Each tool stays on its own host. A link to another enabled tool switches tools. Any other link out
-   asks for the PIN, then opens outside the app.
+7. **Links.** Each tool stays on its own host. A link to another enabled tool switches tools. The owner's other
+   sites (any `*.torahlearningtools.com`, `shaarhayichudresources.com`) load in the current tool's view. Any other
+   link is never opened: it shows a sheet with the address to copy, with no PIN and no adult check in either mode
+   (02 §3.4, `06-allowlist.md`).
 8. **The parent area**, behind the PIN:
    - Today and this week's minutes;
    - per tool: on/off, daily minutes and Tier-1 settings;
@@ -171,7 +173,7 @@ abstract interface class ParentSession {
 }
 
 /// Shows the PIN pad (with Forgot PIN) over the current screen; true when PinOk. Used by the shell for
-/// links out, "add 15 minutes" and parentNeeded. Does NOT open the parent area.
+/// "add 15 minutes" and parentNeeded (links out have no gate, 06-allowlist.md). Does NOT open the parent area.
 abstract interface class ParentGate { Future<bool> unlock(BuildContext context, {required String reason}); }
 ```
 
@@ -298,7 +300,8 @@ Both changes are additive. The Dart `HttpFamilyApi` mirrors them by hand.
        `<device-transfer>`.
    - `ios/Runner/Info.plist`:
      - `CFBundleDisplayName`;
-     - `WKAppBoundDomains` (the 5 tool hosts and `torahlearningtools.com`; no Turnstile host);
+     - `WKAppBoundDomains` (the registrable domains `torahlearningtools.com` and `shaarhayichudresources.com`; no
+       Turnstile host);
      - orientations (portrait and landscape on iPad).
    - `ios/Runner/PrivacyInfo.xcprivacy`: UserDefaults `CA92.1`, no tracking. It must be added to the Runner target in
      `project.pbxproj`.
@@ -308,7 +311,7 @@ Both changes are additive. The Dart `HttpFamilyApi` mirrors them by hand.
 4. **`pubspec.yaml`** (frozen):
    - `webview_flutter: ^4.14.1`, `webview_flutter_android: ^4.14.1`, `webview_flutter_wkwebview: ^3.27.2`;
    - `shared_preferences: ^2.5.6`, `flutter_secure_storage: ^11.2.0`;
-   - `url_launcher: ^6.3.3`, `cryptography: ^2.9.0`, `http: ^1.6.0`;
+   - `cryptography: ^2.9.0`, `http: ^1.6.0` (no launcher: the app never opens a link outside itself);
    - `tlt_webview_bridge: {path: packages/tlt_webview_bridge}`;
    - dev: `fake_async`, `flutter_lints`;
    - keep the template's `material_ui`.
@@ -367,8 +370,8 @@ Build:
 - **`injected_script.dart`.** Defines the frozen `window.TLTFamily`, `__tltFamilyPush`, `__tltFamilyPausePlayback`
   and the media observer. It checks the origin first, and sends the `attached` event when it is injected late.
 - **`nav_policy.dart`.** A pure function `decide(url, isMainFrame, current, enabled)` returning `allow`,
-  `switchTo`, `blocked` or `external`, per 02 §3.4. **Block every subframe off the tool's host**: no Turnstile, per
-  02 §6.
+  `switchTo`, `blocked`, `allow` or `copyLink`, per 02 §3.4. **Block every subframe off the tool's host**: no
+  Turnstile, per 02 §6. The host list is `lib/core/allowed_hosts.dart`; the page policy (CSP) is generated from it.
 - **`tool_view.dart`.**
   - Create the controller with the iOS creation params (inline media, no user-action media types,
     `limitsNavigationsToAppBoundDomains: true`) and Android `setMediaPlaybackRequiresUserGesture(false)`.
@@ -386,15 +389,15 @@ Build:
   - Lifecycle: start and stop the time engine, pause playback in the background, and call
     `ServerClock` → `time.applyServerTime` on launch and resume.
   - Only the last opened tool keeps its WebView. Dispose it when that tool's settings change.
-- **`home.dart`** and the overlays (time's up, blocked, offline). Links out go through `ParentGate`, then
-  `url_launcher` with `externalApplication`.
+- **`home.dart`** and the overlays (time's up, blocked, offline). A link the app does not open shows the copy sheet
+  (`copy_link_sheet.dart`); no gate, no launcher.
 
 **Acceptance:** analyze is clean, `flutter test test/shell` and the plugin's tests pass, and `flutter build apk
 --debug` succeeds (this compiles the Kotlin). The Swift is reviewed and first compiles in integration step 5.
 
 **Tests:**
-- `nav_policy_test.dart`: own host, another enabled tool, a disabled tool, a legal page, external, `mailto:`, and a
-  Turnstile subframe (blocked).
+- `nav_policy_test.dart`: own host, another enabled tool, a disabled tool, a legal page, an owner page (allowed),
+  an off-list link, `mailto:` (copy sheet), and a Turnstile subframe (blocked).
 - `injected_script_test.dart`: valid JSON, the origin check, `jsonEncode` only.
 - Widget tests with a fake `ToolHost`: tiles, single-tool auto-open, the bar label and warning, the time's-up
   overlay, add-time → gate → `addBonus`, back to Home, the blocked screen.

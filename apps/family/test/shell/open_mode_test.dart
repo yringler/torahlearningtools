@@ -7,6 +7,7 @@ import 'package:tlt_family/core/contract.dart';
 import 'package:tlt_family/core/settings.dart';
 import 'package:tlt_family/core/time.dart';
 import 'package:tlt_family/shell/app.dart';
+import 'package:tlt_family/shell/copy_link_sheet.dart';
 import 'package:tlt_family/shell/nav_policy.dart';
 import 'package:tlt_family/shell/overlays.dart';
 
@@ -189,32 +190,17 @@ void main() {
       await _end(tester);
     });
 
-    testWidgets('a link out asks the adult check (not the PIN), then opens outside the app', (tester) async {
+    testWidgets('a link out shows the copy sheet: no adult check and no PIN, in open mode', (tester) async {
       final h = _open(enabled: _allTools);
       await _start(tester, h);
       await tester.tap(find.byKey(const ValueKey('tile-flashcards')));
       await tester.pumpAndSettle();
 
-      final mail = Uri.parse('mailto:someone@example.com');
-      h.host.last.listener.onNavigation(NavExternal(mail));
+      h.host.last.listener.onNavigation(NavCopyLink(Uri.parse('https://example.com/')));
       await tester.pumpAndSettle();
-      expect(h.adultGate.reasons, hasLength(1));
+      expect(find.byType(CopyLinkSheet), findsOneWidget);
+      expect(h.adultGate.reasons, isEmpty);
       expect(h.gate.reasons, isEmpty);
-      expect(h.opened, [mail]);
-      await _end(tester);
-    });
-
-    testWidgets('a wrong answer at the links-out gate opens nothing', (tester) async {
-      final h = _open(enabled: _allTools);
-      await _start(tester, h);
-      await tester.tap(find.byKey(const ValueKey('tile-flashcards')));
-      await tester.pumpAndSettle();
-
-      h.adultGate.answers.add(false);
-      h.host.last.listener.onNavigation(NavExternal(Uri.parse('https://example.com/')));
-      await tester.pumpAndSettle();
-      expect(h.adultGate.reasons, hasLength(1));
-      expect(h.opened, isEmpty);
       await _end(tester);
     });
 
@@ -274,7 +260,7 @@ void main() {
       await _end(tester);
     });
 
-    testWidgets('child mode keeps the PIN for the Parents button and the links out', (tester) async {
+    testWidgets('child mode keeps the PIN for the Parents button (links out have no gate)', (tester) async {
       final h = Harness(settings: settingsWith({ToolId.byheart, ToolId.flashcards}));
       await _start(tester, h);
 

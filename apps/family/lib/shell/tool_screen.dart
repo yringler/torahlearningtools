@@ -15,6 +15,7 @@ import '../core/parent_auth.dart';
 import '../core/reports.dart';
 import '../core/time.dart';
 import '../services.dart';
+import 'copy_link_sheet.dart';
 import 'nav_policy.dart';
 import 'overlays.dart';
 import 'shell_deps.dart';
@@ -106,8 +107,8 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
 
   TimeState get _timeState => _limited ? _s.time.stateFor(widget.tool) : TimeState.unlimited;
 
-  /// The gate for links out and for a tool's own "a grown-up is needed": the PIN in child mode, the adult check in
-  /// open mode (05-open-mode §5.2).
+  /// The gate for a tool's own "a grown-up is needed" and for the time bonus: the PIN in child mode, the adult check
+  /// in open mode (05-open-mode §5.2). Links out have no gate: they are shown to copy (06-allowlist.md §3.2).
   ParentGate get _gate => _s.settings.current.mode == FamilyMode.open ? widget.deps.adultGate : _s.gate;
 
   /// The app's native audio for this tool, or null (not a shiurim tool, or the player didn't start).
@@ -341,15 +342,10 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     }
   }
 
-  Future<void> _openExternal(Uri uri) async {
-    final where = uri.host.isNotEmpty ? uri.host : uri.scheme;
-    final ok = await _unlock('Open $where outside the app?');
-    if (!ok) return;
-    try {
-      await widget.deps.openExternal(uri);
-    } catch (e) {
-      debugPrint('Could not open $uri: $e');
-    }
+  /// A link the app does not open: the sheet shows it to copy. No gate, in either mode.
+  void _showCopyLink(Uri uri) {
+    if (!mounted) return;
+    showCopyLinkSheet(context, uri);
   }
 
   // --- ToolPageListener -----------------------------------------------------------------------------------------
@@ -440,8 +436,8 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
         widget.onSwitchTo(tool, url);
       case NavBlocked(:final tool):
         if (tool != null) _setOverlay(_Overlay.blocked, blocked: tool);
-      case NavExternal(:final uri):
-        _openExternal(uri);
+      case NavCopyLink(:final uri):
+        _showCopyLink(uri);
       case NavAllow():
         break;
     }

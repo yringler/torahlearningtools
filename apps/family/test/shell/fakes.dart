@@ -319,7 +319,6 @@ class Harness {
   final serverClock = FakeServerClock();
   final host = FakeToolHost();
   final MemoryEverLoadedStore everLoaded;
-  final List<Uri> opened = [];
   final List<bool> keepAwake = [];
 
   /// Native audio, for the shiurim tools' tests (built over [settings] by the test).
@@ -341,10 +340,6 @@ class Harness {
   ShellDeps get deps => ShellDeps(
     toolHost: host,
     everLoaded: everLoaded,
-    openExternal: (uri) async {
-      opened.add(uri);
-      return true;
-    },
     keepScreenOn: (on) async => keepAwake.add(on),
     setupBuilder: (context, services, onDone) => _Stub(label: 'SETUP', onTap: onDone),
     adultGate: adultGate,

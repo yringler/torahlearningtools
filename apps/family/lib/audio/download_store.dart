@@ -10,9 +10,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/allowed_hosts.dart';
 import '../core/catalog.dart';
 import '../core/contract.dart';
-import 'audio_hosts.dart';
+import 'audio_redirects.dart';
 
 /// No single file over this is kept (the largest WAV shiurim are about 600 MB).
 const int maxDownloadBytes = 1024 * 1024 * 1024;
@@ -253,7 +254,7 @@ class FileDownloadStore implements DownloadStore {
   Future<void> enqueue(ToolId tool, AudioTrack track) async {
     final had = _entries[track.id];
     if (had != null && had.status != DownloadStatus.failed) return;
-    if (!track.sources.any(isAllowedAudioUrl)) {
+    if (!track.sources.any(AllowedHosts.isAudioUrl)) {
       _entries[track.id] = _newEntry(
         tool,
         track,
@@ -357,7 +358,7 @@ class FileDownloadStore implements DownloadStore {
     final epoch = _epoch[id];
     var problem = DownloadProblem.network;
     try {
-      for (final url in start.track.sources.where(isAllowedAudioUrl)) {
+      for (final url in start.track.sources.where(AllowedHosts.isAudioUrl)) {
         problem = await _fetch(id, url, epoch);
         if (_epoch[id] != epoch) return; // Removed or queued again: that version is the one that counts.
         if (problem == DownloadProblem.none || problem == DownloadProblem.full || !_entries.containsKey(id)) break;
@@ -384,11 +385,15 @@ class FileDownloadStore implements DownloadStore {
     final part = File('${finalFile.path}.part');
     if ((fresh || e0.source != url.toString()) && await part.exists()) await part.delete();
     var have = await part.exists() ? await part.length() : 0;
-    final req = http.Request('GET', url);
-    if (have > 0) req.headers['Range'] = 'bytes=$have-';
+    final headers = {if (have > 0) 'Range': 'bytes=$have-'};
     final http.StreamedResponse res;
     try {
-      res = await _client.send(req).timeout(connectTimeout);
+      // Every redirect hop is checked against the audio hosts (audio_redirects.dart).
+      final got = await sendAudioRequest(_client, url, headers: headers).timeout(connectTimeout);
+      res = got.response;
+    } on AudioRedirectException catch (err) {
+      debugPrint('Download of $id refused: $err');
+      return DownloadProblem.host;
     } catch (err) {
       debugPrint('Download of $id failed to start: $err');
       return DownloadProblem.network;

@@ -1,7 +1,6 @@
 // Owner: package B. Parent area: the change log (04 §7.3) and About (05-open-mode.md §5.3).
 
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../config.dart';
@@ -9,7 +8,7 @@ import '../../core/catalog.dart';
 import '../../core/change_log.dart';
 import '../../core/settings.dart';
 import '../../services.dart';
-import 'adult_check.dart';
+import '../../shell/copy_link_sheet.dart';
 import 'format.dart';
 
 /// The privacy policy page and the support address (05-open-mode.md §5.3).
@@ -69,16 +68,8 @@ class AboutPage extends StatelessWidget {
 
   bool get _childMode => services.settings.current.mode == FamilyMode.child;
 
-  Future<void> _contact(BuildContext context) async {
-    // Launching a mail app is a link out: gated like every other one (the adult check in open mode, the PIN in child mode).
-    final gate = _childMode ? services.gate : const AdultCheckGate();
-    final ok = await gate.unlock(context, reason: 'Open your email app outside this app?');
-    if (!ok) return;
-    await launchUrl(
-      Uri(scheme: 'mailto', path: supportEmail),
-      mode: LaunchMode.externalApplication,
-    );
-  }
+  /// The support address is shown to copy, not opened: the app never starts a mail app (06-allowlist.md §3.2).
+  void _contact(BuildContext context) => showCopyLinkSheet(context, Uri(scheme: 'mailto', path: supportEmail));
 
   @override
   Widget build(BuildContext context) {

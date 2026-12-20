@@ -3,6 +3,7 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../core/allowed_hosts.dart';
 import '../core/catalog.dart';
 
 /// What to do with one navigation request.
@@ -57,19 +58,20 @@ final class NavBlocked extends NavDecision {
   String toString() => 'NavBlocked($tool)';
 }
 
-/// Prevent it; behind the parent PIN, open [uri] outside the app.
-final class NavExternal extends NavDecision {
-  const NavExternal(this.uri);
+/// Prevent it, and show [uri] in a sheet to copy: the app never opens a link outside itself (no browser, no mail
+/// app), and needs no grown-up for this (06-allowlist.md §3.2).
+final class NavCopyLink extends NavDecision {
+  const NavCopyLink(this.uri);
   final Uri uri;
 
   @override
-  bool operator ==(Object other) => other is NavExternal && other.uri == uri;
+  bool operator ==(Object other) => other is NavCopyLink && other.uri == uri;
 
   @override
   int get hashCode => uri.hashCode;
 
   @override
-  String toString() => 'NavExternal($uri)';
+  String toString() => 'NavCopyLink($uri)';
 }
 
 /// Schemes that never leave the WebView and never go outside the app either.
@@ -83,8 +85,9 @@ const Set<String> _inheritingFrames = {'about:blank', 'about:srcdoc'};
 ///
 /// 1. Main frame on one of the tool's own hosts (https, default port) or an in-app legal page → allow.
 /// 2. Main frame on another catalog tool → switch to it, at that URL, when enabled, else "ask a parent".
-/// 3. A subframe off the tool's host → blocked, no exceptions (no Turnstile in the app, 02 §6).
-/// 4. Anything else (other sites, `mailto:`, `tel:`, `intent:`) → external, behind the PIN.
+/// 3. Main frame on the owner's other sites (any host under AllowedHosts.ownerDomains) → allow, in this tool's view.
+/// 4. Anything else (other sites, http, `mailto:`, `tel:`, `intent:`) → NavCopyLink: never loaded, shown to copy.
+/// 5. A subframe off the tool's own host → blocked silently (no Turnstile, 02 §6).
 NavDecision decide(Uri url, {required bool isMainFrame, required ToolId current, required Set<ToolId> enabled}) {
   final scheme = url.scheme.toLowerCase();
   final own = toolInfo(current);
@@ -100,18 +103,20 @@ NavDecision decide(Uri url, {required bool isMainFrame, required ToolId current,
     if (_isOnHost(url, own.hosts)) return const NavAllow();
     if (isInAppPage(url)) return const NavAllow();
     final other = toolForHost(url.host);
-    if (other != null && other != current) {
-      // A catalog host over plain http or an odd port is not that tool: treat it like any other site.
-      if (scheme == 'https' && _defaultPort(url) && url.userInfo.isEmpty) {
-        return enabled.contains(other) ? NavSwitchTo(other, url) : NavBlocked(other);
-      }
-    }
     if (other == current) {
       // Our own host over http, on another port or with user info: never load it in the view.
       return const NavBlocked();
     }
+    if (other != null) {
+      // A catalog host over plain http or an odd port is not that tool: it is not loaded either (below).
+      if (scheme == 'https' && _defaultPort(url) && url.userInfo.isEmpty) {
+        return enabled.contains(other) ? NavSwitchTo(other, url) : NavBlocked(other);
+      }
+    } else if (AllowedHosts.isOwnerPage(url)) {
+      return const NavAllow();
+    }
   }
-  return NavExternal(url);
+  return NavCopyLink(url);
 }
 
 /// Whether [url] is a page of [tool] that may open in its view: https, one of its hosts, default port, no user info.

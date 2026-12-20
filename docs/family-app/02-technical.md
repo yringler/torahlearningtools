@@ -16,7 +16,7 @@ interface that decision plugs into (§5.4).
 | Time | Count foreground seconds of the visible tool using a monotonic clock, in 1 s ticks capped at 2 s each. The day is the local date of (wall time − 4 h). The day never moves backwards. When online, the shell checks the device clock against our own server's `Date` header. Usage is stored in `shared_preferences`. |
 | Parent auth | As decided in `04-parent-auth.md`: **a local 4-digit PIN plus an optional parent email linked to the device**. Emailed 6-digit codes recover the PIN and send change notices. They are served by the baalpeh Worker under `/api/family/v1` (migration 0009). The app codes against the `ParentAuth`/`FamilyApi` interfaces in 04 §7.4. |
 | PIN | PBKDF2-HMAC-SHA256 through `package:cryptography`, 50 000 iterations (§4), a 16-byte salt, the input `"family-pin:"+installId+":"+pin`. Stored in `flutter_secure_storage`, which is wiped on a fresh install (the iOS Keychain survives uninstall). Excluded from Android backup and device transfer. Wrong tries: no delay for 1–4, then 30 s, 1 min, 5 min, 15 min, then 1 h. |
-| iOS offline | **App-Bound Domains** (`WKAppBoundDomains` plus `limitsNavigationsToAppBoundDomains: true`). Without them, service workers, and with them the offline tools, do not work in WKWebView. |
+| iOS offline | **App-Bound Domains** (`WKAppBoundDomains` plus `limitsNavigationsToAppBoundDomains: true`). Without them, service workers, and with them the offline tools, do not work in WKWebView. Two entries, the registrable domains `torahlearningtools.com` and `shaarhayichudresources.com`, which cover every subdomain (WebKit keeps only registrable domains). Confirm on a device (§8, gotcha 1). |
 | Stores | Kids Category (ages 6–8) on iOS and the Families policy on Play. Submit an early TestFlight build to test guideline 4.2. **No third-party script in the app**: By Heart's sign-in in the shell skips Turnstile and uses a rate-limited tokenless lane (§6). |
 | IDs | `com.torahlearningtools.family` on both platforms. The debug Android build uses the suffix `.debug`. |
 
@@ -27,7 +27,7 @@ storage, plus one WebView. Research found no blocker.
 
 - `webview_flutter` 4.14.1 resolves against the local SDK (Flutter 3.50.1, Dart 3.14). I checked this with
   `flutter pub add` in a scratch project, together with `flutter_secure_storage` 11.2.0, `shared_preferences`
-  2.5.6, `url_launcher` 6.3.3, `cryptography` 2.9.0 and `http` 1.6.0. It supports Android SDK 24+ and iOS 13+
+  2.5.6, `cryptography` 2.9.0 and `http` 1.6.0. It supports Android SDK 24+ and iOS 13+
   ([pub.dev](https://pub.dev/packages/webview_flutter)).
 - The one gap is a document-start user script, which neither the app-facing API nor the platform controllers expose
   ([AndroidWebViewController](https://pub.dev/documentation/webview_flutter_android/latest/webview_flutter_android/AndroidWebViewController-class.html),
@@ -268,19 +268,37 @@ and the link gate natively (§3.5), and the media observer works on any page.
 
 ### 3.4 Host confinement and links
 
-Each catalog entry has `homeUrl` and its hosts (`ToolInfo.hosts`: the host of `homeUrl` plus any `extraHosts`; a host belongs to one tool only). It also has a shared `inAppPages` allowlist: the
-legal pages `torahlearningtools.com/privacy` and `/delete-account`, as in the Android wrapper. In `onNavigationRequest`:
+One list decides what may load: `lib/core/allowed_hosts.dart` (`AllowedHosts`), built at compile time. Nothing else
+in `lib/` names a host. It has four parts: the owner's registrable domains (`torahlearningtools.com` and
+`shaarhayichudresources.com`, with every host under them, the catalog tools included), the audio hosts and the two CDN
+hosts their redirects reach (§3.6), the subresource hosts (`stats.torahlearningtools.com`), and the page policy
+generated from them (below). Each catalog entry has `homeUrl` and its hosts (`ToolInfo.hosts`: the host of `homeUrl`
+plus any `extraHosts`; a host belongs to one tool only). The in-app legal pages (`torahlearningtools.com/privacy` and
+`/delete-account`) are a path check inside the owner domain. In `onNavigationRequest` (`decide()`, `nav_policy.dart`):
 
-1. **Main frame on an allowed host or `inAppPages`** → navigate.
+1. **Main frame on the tool's own host, or an in-app legal page** → navigate.
 2. **Main frame on another catalog tool's host** → `prevent`. If that tool is enabled, switch to it. Otherwise show
    the "Ask a parent to turn this on" screen.
-3. **Subframe** off the tool's host → `prevent`. There are no exceptions: Turnstile doesn't load in the app (§6).
-4. **Anything else** (other sites, `mailto:`, `intent:`) → `prevent`, show the PIN pad, then
-   `url_launcher.launchUrl(mode: externalApplication)`.
+3. **Main frame on any other owner host** (`rabbigoldsteinstories.`, `kids.`, `missions.`,
+   `shaarhayichudresources.com`) → navigate, in the current tool's view. Time keeps counting for the current tool.
+4. **Anything else** (other sites, http, `mailto:`, `tel:`, `intent:`, a look-alike host) → `prevent`, and show the copy
+   sheet (`NavCopyLink`, `copy_link_sheet.dart`): "This link opens outside the app", the address, and a **Copy link**
+   button. Nothing is opened: no browser, no mail app, no `url_launcher`. No PIN and no adult check, in either mode,
+   because nothing leaves the app (`06-allowlist.md` §3.2).
+5. **Subframe** off the tool's host → `prevent`. There are no exceptions: Turnstile doesn't load in the app (§6).
 
 Also: SPA route changes don't call `onNavigationRequest`. They arrive in `onUrlChange`, and since they stay on the
 host there is nothing to check. `target=_blank` and `window.open` load in the same view on both platforms, so they
 come through the same delegate. Downloads aren't used.
+
+**Subresources and media** are confined by a page policy that the document-start script adds to each tool page (a CSP
+meta in `<head>`: `AllowedHosts.pageCsp()`, `injected_script.dart`). It sets `default-src 'self' blob: data:`, script
+and style `'unsafe-inline'` for the tools' own code, `img-src` and `font-src` self plus `data:`, `media-src` and
+`connect-src` limited to the audio hosts (hls.js in the story tools reads `storiesmedia` by XHR and plays `blob:`),
+`worker-src 'self' blob:` (hls.js), `frame-src 'self'` and `object-src 'none'`. It applies only to the catalog tools'
+origins: an owner page outside the catalog gets no shell policy. The policy is enforced, not report-only (a meta CSP
+cannot be report-only). The hosts were derived from the inventory in `06-allowlist.md` §1, but no tool has been run
+under it on a device yet (`06-allowlist.md` §5).
 
 ### 3.5 The shell's internal script (every tool, Tier 0 included)
 
@@ -315,9 +333,13 @@ long, so they need to keep playing with the screen off.
   and listens for `audio.player`. `session` is the page player's own id: a load from another session replaces the
   current one, which is told `idle`. A page that loads while its tool owns the player gets the state, and a player
   showing the same recording adopts that session, so audio carries on across page navigations.
-- **What the app fetches.** Only `https:` URLs on the audio policy's hosts (`lib/audio/audio_hosts.dart`, from the
-  archive's `audioHosts`); anything else answers `error`, and the page falls back to its next source. A downloaded
-  recording plays from its file, whatever URL the page named.
+- **What the app fetches.** Only `https:` URLs on the audio hosts (`AllowedHosts.audioHosts`, from the archive's
+  `audioHosts` and the story host); anything else answers `error`, and the page falls back to its next source. A
+  downloaded recording plays from its file, whatever URL the page named. **Redirects are followed by hand**
+  (`lib/audio/audio_redirects.dart`): each hop must be an audio host or one of the two CDN hosts the live probes found
+  (`dcs-cached.megaphone.fm` for megaphone, a `cloudfront.net` name for anchor.fm), over https, at most 5 hops. The
+  player resolves the stream URL before handing it to just_audio, and the downloader checks every hop. A refused hop
+  is an error, not a fetch.
 - **Downloads.** `audio.download` (only with `settings.downloads`) queues a recording in
   `<support>/downloads/` (excluded from backup through the plugin's `excludeFromBackup`), one at a time, plain HTTP
   with Range resume, `audio/*` or octet-stream only, at most 1 GB a file, within a parent storage limit (5 GB by
@@ -426,10 +448,11 @@ The story tools also have native audio, with the same two parent switches (§3.6
 `sites/config/site.json`): the landing page and the static archive, the explorer, and the mini-site collection. They
 are adult tools, so they ship off. Their sites link to each other constantly; such a link switches tools (§3.4), which
 is why the landing page shares the archive's tool instead of being a fourth tile. Their audio is hotlinked from
-third-party hosts (`sites/config/audio-policy.json`); that is a subresource, not a navigation, so it needs no
-App-Bound Domain. A `download` link to an audio host is a main-frame navigation off the tool, so today it goes outside
-the app behind the PIN; offline listening will replace that. All ten `WKAppBoundDomains` slots are now used
-(`test/core/app_bound_domains_test.dart` checks the list against the catalog).
+third-party hosts (`sites/config/audio-policy.json`); that is a subresource, not a navigation, and the page policy
+lets it through (§3.4). A `download` link to an audio host is a main-frame navigation off the tool: the audio host is
+not an owner host, so it is shown in the copy sheet, never loaded in the view. Two WKAppBoundDomains entries (the
+registrable domains) now cover every page host; `test/core/app_bound_domains_test.dart` checks the list against the
+catalog and the owner pages.
 
 The home pages of the three story sites load assets only from their own host or our subdomains (checked with
 `curl` on 2026-12-03). Where their **audio** is served from is still unknown (concept open question 3). A
@@ -557,7 +580,8 @@ unlocked state.
     `npm test`/`npm run build` must still pass.
   - **Needs a device (manual checklist in `apps/family/docs/device-checklist.md`):** document-start injection
     really runs before page scripts, service worker and offline on iOS with App-Bound Domains, ITP storage
-    survival, audio autoplay between tracks, keep-awake, back gesture, no Turnstile request in the app, `url_launcher`, keychain
+    survival, audio autoplay between tracks, keep-awake, back gesture, no Turnstile request in the app, the copy sheet
+    for links out, keychain
     wipe after reinstall, and lifecycle on screen lock.
   - **Verifiable in this container:** Flutter 3.50.1, Java 21 and an Android SDK (platform 36, build-tools 36) are
     present at `/opt/android-sdk`. So `flutter analyze`, `flutter test` and `flutter build apk --debug` (which
@@ -575,7 +599,9 @@ unlocked state.
    is present, user scripts, `evaluateJavaScript`, message handlers and cookie APIs only work on those domains
    ([WebKit](https://webkit.org/blog/10882/app-bound-domains/),
    [forum](https://developer.apple.com/forums/thread/770366), [Median](https://docs.median.co/docs/service-workers)).
-   Our list is the 5 tool hosts and `torahlearningtools.com`. A WebKit report says a
+   Our list is the two registrable domains `torahlearningtools.com` and `shaarhayichudresources.com`: WebKit keeps
+   only registrable domains, so each entry covers every subdomain (the catalog tools and the owner's other sites). Confirm
+   on a device that every tool still registers its service worker and loads offline. A WebKit report says a
    view can run at most 3 service workers ([bug 227531](https://bugs.webkit.org/show_bug.cgi?id=227531)). We have 2
    today, and the story sites may add more, so verify this on a device.
 2. **`webview_flutter` JS channels leak to every frame** on Android (`addJavascriptInterface`) and report no origin.
@@ -621,7 +647,8 @@ unlocked state.
     tool's host" rule of §3.4 is enforced by the navigation delegate on iOS only. A `shouldInterceptRequest` in the
     plugin can't tell a frame document from a subresource and would have to replace `webview_flutter`'s
     `WebViewClient`. Instead, the injected script adds a CSP meta to the tool page's `<head>` before any page script
-    runs: `frame-src 'self'; object-src 'none'` (`subframeCsp` in `injected_script.dart`). It applies to frames
+    runs: the page policy of `AllowedHosts.pageCsp()` (§3.4, `06-allowlist.md`), whose frame rule is
+    `frame-src 'self'; object-src 'none'`. It applies to frames
     created or navigated later too, only narrows the page's own policy, and can't be lifted by removing the element.
     It is on both platforms (iOS keeps the delegate check as well). Limits: frames in a document that never gets
     the script (another origin, which the main-frame policy already keeps out) and, on an Android WebView too old
