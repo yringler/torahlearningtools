@@ -199,7 +199,7 @@ class ToolSettingsPage extends StatelessWidget {
       SwitchListTile(
         key: const ValueKey('audio-downloads'),
         title: const Text('Downloads for listening offline'),
-        subtitle: const Text('A download button on each class. Downloads already made stay until deleted.'),
+        subtitle: const Text('A download button on each recording. Downloads already made stay until deleted.'),
         value: p.downloads,
         onChanged: (v) => set(p.copyWith(downloads: v)),
       ),
@@ -207,7 +207,7 @@ class ToolSettingsPage extends StatelessWidget {
         ListTile(
           key: const ValueKey('audio-manage'),
           leading: const Icon(Icons.download_for_offline_outlined),
-          title: const Text('Downloaded classes'),
+          title: const Text('Downloaded recordings'),
           subtitle: Text('${audio.downloads.entries.length} on this device, ${formatBytes(audio.downloads.usedBytes)}'),
           onTap: () =>
               Navigator.of(context)
@@ -314,7 +314,7 @@ class _DownloadsSettingsPageState extends State<DownloadsSettingsPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Delete every download?'),
-        content: const Text('Classes can be downloaded again while online.'),
+        content: const Text('Recordings can be downloaded again while online.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Delete all')),
@@ -334,7 +334,7 @@ class _DownloadsSettingsPageState extends State<DownloadsSettingsPage> {
         children: [
           ListTile(
             title: const Text('On this device'),
-            subtitle: Text('${d.entries.length} classes, ${formatBytes(d.usedBytes)}'),
+            subtitle: Text('${d.entries.length} recordings, ${formatBytes(d.usedBytes)}'),
           ),
           ListTile(
             title: const Text('Storage limit'),

@@ -86,7 +86,7 @@ Settings we apply to every tool WebView:
   in the background without the audio background mode. While media plays in a visible story tool, the shell keeps
   the screen awake through the plugin's `setKeepScreenOn` (`FLAG_KEEP_SCREEN_ON` /
   `UIApplication.isIdleTimerDisabled`), so Bedtime Stories doesn't stop when the screen would auto-lock.
-  **Background audio with the screen off is "later"** for the kids' tools; the shiurim tools have it through native audio (§3.6). It needs `UIBackgroundModes: audio`, an `AVAudioSession`
+  **Background audio with the screen off** is native audio (§3.6) for the story tools and the shiurim tools, behind the parent's `backgroundAudio` switch. The story and shiurim pages' own WebView media is paused whenever the tool is hidden. It needs `UIBackgroundModes: audio`, an `AVAudioSession`
   `.playback` category and an Android foreground media service, and it changes how time is counted.
 
 ## 3. Shell ↔ web contract
@@ -167,9 +167,9 @@ export interface FlashcardsSettings {
 export interface ToolSettingsMap {
   readonly byheart: ByHeartSettings;
   readonly flashcards: FlashcardsSettings;
-  readonly kidsstories: Readonly<Record<string, never>>;
-  readonly bedtimestories: Readonly<Record<string, never>>;
-  readonly storylibrary: Readonly<Record<string, never>>;
+  readonly kidsstories: ShiurimSettings;
+  readonly bedtimestories: ShiurimSettings;
+  readonly storylibrary: ShiurimSettings;
   readonly shiurim: Readonly<Record<string, never>>;
   readonly shiurimexplore: Readonly<Record<string, never>>;
   readonly shiurimcollections: Readonly<Record<string, never>>;
@@ -291,17 +291,25 @@ It is part of the same document-start script, not part of the public contract:
 - `window.__tltFamilyPausePlayback()`, which pauses every media element. It runs on Home, on the time's-up screen
   and when the app goes to the background.
 
-### 3.6 Native audio and downloads (the shiurim tools)
+### 3.6 Native audio and downloads (the shiurim and story tools)
 
 Added 2026-12-16 for offline listening. The tools with `ToolInfo.nativeAudio` (`shiurim`, `shiurimexplore`,
-`shiurimcollections`) don't play audio in the WebView. The app does: one native player (`just_audio`, with
+`shiurimcollections`, and the story tools `kidsstories`, `bedtimestories`, `storylibrary`) don't play audio in the
+WebView. The app does: one native player (`just_audio`, with
 `audio_service` for the lock screen, notification and media buttons, and `audio_session`'s `.playback` category on
 iOS), and one download folder. Why native: a WKWebView can't play a file from app storage without a localhost server,
 which an https page may not load (WebKit bug 272461), and Android would need its own `WebViewClient`; and shiurim are
 long, so they need to keep playing with the screen off.
 
 - **Detection.** `TLTFamily.audio = {version: 1}` is present only on those tools, and only when the player started.
-  Their settings snapshot carries `downloads` and `backgroundAudio` (parent switches, both on by default).
+  Their settings snapshot carries `downloads` and `backgroundAudio` (parent switches, both on by default). An install
+  from before the story tools had native audio gets both defaults on, with no catalog version bump: the missing
+  keys read as their defaults (`AudioPrefs`), and a tool's enabled state is unchanged.
+- **Story pages not yet on the adapter.** Until a story site ships the adapter, its page plays in its own WebView as
+  before. The shell's rule is the same for every tool: on hide (leaving the tool, Home, the app going to the
+  background) it always pauses the page's media (`pausePlayback`). Only the native player keeps going, and only when
+  the parent allows `backgroundAudio`. A WebView recording therefore stops when the tool is hidden, and its time counts
+  only while the tool is on screen, as for any other page media. Time's up pauses both.
 - **Playing.** The sites' shared player core (`chassidus-archive` `sites/packages/ui/src/player`) swaps its
   `<audio>` element for an adapter that posts `audio.load` (on the first play, not on page load), `audio.control`,
   and listens for `audio.player`. `session` is the page player's own id: a load from another session replaces the
@@ -414,7 +422,7 @@ It is written as "the default profile" so that profiles can be added later witho
 | `shiurimexplore` | `https://explore.shiurim.torahlearningtools.com/` | off |
 | `shiurimcollections` | `https://collections.shiurim.torahlearningtools.com/` | off |
 
-The three `shiurim*` tools (catalog version 2) are the Chassidus Shiurim Archive's sites (yringler/chassidus-archive,
+The story tools also have native audio, with the same two parent switches (§3.6). The three `shiurim*` tools (catalog version 2) are the Chassidus Shiurim Archive's sites (yringler/chassidus-archive,
 `sites/config/site.json`): the landing page and the static archive, the explorer, and the mini-site collection. They
 are adult tools, so they ship off. Their sites link to each other constantly; such a link switches tools (§3.4), which
 is why the landing page shares the archive's tool instead of being a fourth tile. Their audio is hotlinked from

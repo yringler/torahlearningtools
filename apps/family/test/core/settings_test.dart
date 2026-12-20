@@ -15,6 +15,20 @@ void main() {
       expect(catalogVersion, 2);
     });
 
+    test('the native-audio tools are the shiurim and story tools, with the audio settings', () {
+      expect(catalog.where((t) => t.nativeAudio).map((t) => t.id), [
+        ToolId.kidsstories,
+        ToolId.bedtimestories,
+        ToolId.storylibrary,
+        ToolId.shiurim,
+        ToolId.shiurimexplore,
+        ToolId.shiurimcollections,
+      ]);
+      for (final t in catalog.where((t) => t.nativeAudio)) {
+        expect(t.settingKeys, audioSettingKeys, reason: t.name);
+      }
+    });
+
     test('hosts and origins', () {
       expect(toolInfo(ToolId.byheart).host, 'byheart.torahlearningtools.com');
       expect(toolInfo(ToolId.flashcards).origin, 'https://chederflashcards.torahlearningtools.com');
@@ -222,6 +236,48 @@ void main() {
       expect(up.isEnabled(ToolId.byheart), isTrue);
       // Idempotent.
       expect(up.withCatalogUpgrade(), same(up));
+    });
+
+    test('an existing story tool gets the audio defaults (on, on) and keeps its enabled state', () {
+      // Installs from before the story tools had native audio: their prefs are {} (or absent).
+      final old = FamilySettings.fromJson({
+        'schema': 1,
+        'catalogVersion': 2,
+        'setupDone': true,
+        'profiles': {
+          'default': {
+            'tools': {
+              'kidsstories': {'enabled': true, 'prefs': <String, Object?>{}},
+              'bedtimestories': {'enabled': false},
+            },
+          },
+        },
+      }).withCatalogUpgrade();
+      expect(old.isEnabled(ToolId.kidsstories), isTrue);
+      expect(old.isEnabled(ToolId.bedtimestories), isFalse);
+      expect(old.audio(ToolId.kidsstories), const AudioPrefs());
+      expect(old.audio(ToolId.bedtimestories), const AudioPrefs(downloads: true, backgroundAudio: true));
+      expect(old.newToolsNotice, isNot(contains(ToolId.kidsstories)));
+    });
+
+    test('a parent switch saved for a story tool is kept, and only its own audio keys are read', () {
+      final s = FamilySettings.fromJson({
+        'schema': 1,
+        'catalogVersion': 2,
+        'setupDone': true,
+        'profiles': {
+          'default': {
+            'tools': {
+              'storylibrary': {
+                'enabled': true,
+                'prefs': {'downloads': false, 'lockMix': true},
+              },
+            },
+          },
+        },
+      }).withCatalogUpgrade();
+      expect(s.audio(ToolId.storylibrary), const AudioPrefs(downloads: false, backgroundAudio: true));
+      expect(s.tool(ToolId.storylibrary).prefs, {'downloads': false});
     });
 
     test('a new tool that is on by default still arrives off after setup', () {

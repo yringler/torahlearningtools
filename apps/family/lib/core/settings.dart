@@ -115,12 +115,12 @@ class FlashcardsPrefs {
   String toString() => 'FlashcardsPrefs(listsOpenUpTo: $listsOpenUpTo, lockMix: $lockMix)';
 }
 
-/// The audio settings of a tool with ToolInfo.nativeAudio (the shiurim tools). Defaults: true, true.
+/// The audio settings of a tool with ToolInfo.nativeAudio (the shiurim and story tools). Defaults: true, true.
 @immutable
 class AudioPrefs {
   const AudioPrefs({this.downloads = true, this.backgroundAudio = true});
 
-  /// Classes may be downloaded for offline listening.
+  /// Recordings may be downloaded for offline listening.
   final bool downloads;
 
   /// The native player keeps playing on Home, with the screen off or in the background; that time counts as the

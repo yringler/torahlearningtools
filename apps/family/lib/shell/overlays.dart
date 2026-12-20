@@ -164,7 +164,7 @@ class OfflineScreen extends StatelessWidget {
       : ShellMessage(
           icon: Icons.wifi_off_rounded,
           title: 'No internet.',
-          body: 'Your downloaded classes still play.',
+          body: 'Your downloaded recordings still play.',
           primaryLabel: 'Downloads',
           primaryIcon: Icons.download_for_offline_rounded,
           onPrimary: onDownloads!,

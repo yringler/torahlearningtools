@@ -145,8 +145,10 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     final wasActive = oldWidget.visible && oldWidget.resumed;
     final isActive = widget.visible && widget.resumed;
     if (wasActive && !isActive) {
-      // Leaving the tool or backgrounding pauses the clock and the audio (01 §2, 02 §2), except native audio the
-      // parent lets play in the background (02 §3.6), which keeps counting as this tool's time.
+      // Leaving the tool or backgrounding pauses the clock and the audio (01 §2, 02 §2). The page's own media is
+      // always paused, also for a native-audio tool: a page that has not shipped the native adapter yet plays in
+      // its WebView, and the shell can't tell that apart from the page's own player. Only the native player, when
+      // the parent allows background audio, keeps going (02 §3.6), and it counts as this tool's time.
       _page.pausePlayback();
       if (!_backgroundAudio) _audio?.pauseFor(widget.tool);
     }

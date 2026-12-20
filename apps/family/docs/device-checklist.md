@@ -44,15 +44,15 @@ only in debug builds).
 
 - [ ] **Audio autoplay between tracks.** Bedtime Stories plays the next track with no tap, on both platforms.
 - [ ] **Keep-awake.** While audio plays, the screen does not sleep; after it stops, the normal timeout returns.
-- [ ] Going to Home pauses playback in every tool.
+- [ ] Going to Home or the background pauses a page's own playback and stops the clock.
+- [ ] **Lifecycle on screen lock.** Lock the screen inside a tool for 2 minutes: the time used does not grow while
+      locked, and a page's own playback pauses. Native audio (Kids' Stories, Bedtime Stories, Story Library, the
+      shiurim tools) keeps playing only with the parent's "Keep listening" switch on, and then its time keeps counting.
 - [ ] **Background audio (stories and shiurim).** Play a story (Kids' Stories or Bedtime Stories) and a shiur (Chassidus
       Shiurim Archive): lock the screen, then switch apps. Playback continues, with media controls on the lock screen
       and in the notification, and Play/Pause and Stop work from there. Stop it, and the notification goes away.
 - [ ] **Background audio, other tools.** Lock the screen inside By Heart or Flashcards: no audio is involved, and the
       tool is paused when the app goes to the background.
-- [ ] **Lifecycle on screen lock, parental-controls mode.** Lock the screen inside a limited tool for 2 minutes: note
-      whether the time used grows while locked or while audio plays in the background (record what happens; the
-      rule is not yet settled in the design).
 
 ## 4. Navigation and links
 

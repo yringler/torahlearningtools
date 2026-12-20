@@ -46,6 +46,19 @@ void main() {
     }
   });
 
+  test('story tools get the audio settings; the others keep their shape', () {
+    final s = FamilySettings.initial().withTool(
+      ToolId.storylibrary,
+      FamilySettings.initial().tool(ToolId.storylibrary).copyWith(prefs: {'downloads': false}),
+    );
+    for (final id in [ToolId.kidsstories, ToolId.bedtimestories, ToolId.storylibrary]) {
+      expect(settingsPayload(id, s), {
+        'downloads': id != ToolId.storylibrary,
+        'backgroundAudio': true,
+      }, reason: id.name);
+    }
+  });
+
   group('ToShell.parse (fixtures/to_shell.json)', () {
     final f = fixture('to_shell.json');
     for (final c in (f['valid'] as List).cast<Map<String, Object?>>()) {

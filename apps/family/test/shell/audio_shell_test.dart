@@ -14,15 +14,14 @@ import '../audio/audio_fakes.dart';
 import 'fakes.dart';
 
 const _tool = ToolId.shiurim;
-const _tools = {ToolId.shiurim, ToolId.flashcards};
 
 class _Setup {
-  _Setup({bool background = true}) {
-    var s = settingsWith(_tools, minutes: {_tool: 30});
-    s = s.withTool(_tool, s.tool(_tool).copyWith(prefs: AudioPrefs(backgroundAudio: background).toPrefs()));
+  _Setup({bool background = true, ToolId tool = _tool}) {
+    var s = settingsWith({tool, ToolId.flashcards}, minutes: {tool: 30});
+    s = s.withTool(tool, s.tool(tool).copyWith(prefs: AudioPrefs(backgroundAudio: background).toPrefs()));
     h = Harness(settings: s);
     h.audio = AudioController(player: player, downloads: downloads, settings: h.settings);
-    h.time.states[_tool] = FakeTimeEngine.left(20 * 60);
+    h.time.states[tool] = FakeTimeEngine.left(20 * 60);
   }
 
   late final Harness h;
@@ -162,13 +161,13 @@ void main() {
     x.downloads.addDone(_tool, track('7'));
     x.h.host.last.listener.onMainFrameError();
     await tester.pumpAndSettle();
-    expect(find.text('Your downloaded classes still play.'), findsOneWidget);
+    expect(find.text('Your downloaded recordings still play.'), findsOneWidget);
     await tester.tap(find.text('Downloads'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('downloads-screen')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('downloads-close')));
     await tester.pumpAndSettle();
-    expect(find.text('Your downloaded classes still play.'), findsOneWidget);
+    expect(find.text('Your downloaded recordings still play.'), findsOneWidget);
     await _end(tester);
   });
 
@@ -211,5 +210,56 @@ void main() {
     expect(x.player.calls.last, 'pause');
     expect(x.player.snapshot.active, isFalse);
     await _end(tester);
+  });
+
+  group('a story tool (native audio, a page that may not have the adapter yet)', () {
+    const story = ToolId.kidsstories;
+
+    Future<_Setup> openStory(WidgetTester tester, {bool background = true}) async {
+      final x = _Setup(background: background, tool: story);
+      await tester.pumpWidget(FamilyApp(services: x.h.services, deps: x.h.deps));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tile-kidsstories')));
+      await tester.pumpAndSettle();
+      return x;
+    }
+
+    testWidgets('the page gets the native audio, and its own media is paused when hidden', (tester) async {
+      final x = await openStory(tester);
+      expect(x.h.host.last.sentTypes, contains('audio.downloads'));
+      x.h.host.last.listener.onMessage(_load('1'));
+      await tester.pump();
+      expect(x.player.calls, ['open:https://chassidus.torahlearningtools.com/a/1.mp3']);
+      final pauses = x.h.host.last.pauses;
+      await _home(tester);
+      // The page's WebView media is paused on every hide; the native player keeps going (background audio on).
+      expect(x.h.host.last.pauses, greaterThan(pauses));
+      expect(x.player.calls.last, isNot('pause'));
+      expect(x.h.time.counting, story);
+      await _end(tester);
+    });
+
+    testWidgets('without background audio the native player is paused too, and counting stops', (tester) async {
+      final x = await openStory(tester, background: false);
+      x.h.host.last.listener.onMessage(_load('1'));
+      await tester.pump();
+      await _home(tester);
+      expect(x.player.calls.last, 'pause');
+      expect(x.h.time.counting, isNull);
+      await _end(tester);
+    });
+
+    testWidgets('time running out on Home pauses the native player', (tester) async {
+      final x = await openStory(tester);
+      x.h.host.last.listener.onMessage(_load('1'));
+      await tester.pump();
+      await _home(tester);
+      x.h.time.states[story] = FakeTimeEngine.left(0);
+      x.h.time.emit(const TimeExpired(story));
+      await tester.pumpAndSettle();
+      expect(x.player.calls.last, 'pause');
+      expect(x.h.time.counting, isNull);
+      await _end(tester);
+    });
   });
 }
