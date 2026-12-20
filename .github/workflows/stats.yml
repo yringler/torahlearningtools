@@ -1,0 +1,56 @@
+name: "stats: check and deploy"
+# Counterscale at stats.torahlearningtools.com (apps/stats). Runs only when apps/stats (or this file)
+# changes. Pull requests only bundle the Worker (dry run). Deploys only from main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/stats/**"
+      - ".github/workflows/stats.yml"
+  pull_request:
+    paths:
+      - "apps/stats/**"
+      - ".github/workflows/stats.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stats-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: apps/stats
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run check
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Read-only token the dashboard uses to query Analytics Engine (README.md, step 1).
+      COUNTERSCALE_API_TOKEN: ${{ secrets.COUNTERSCALE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Write the Worker secret
+        # JSON, so no shell or dotenv expansion touches the token. Outside the checkout, removed after deploy.
+        run: |
+          test -n "$COUNTERSCALE_API_TOKEN" || { echo "::error::Add the COUNTERSCALE_API_TOKEN secret (apps/stats/README.md)"; exit 1; }
+          node -e 'require("fs").writeFileSync(process.env.RUNNER_TEMP + "/stats-secrets.json", JSON.stringify({ CF_BEARER_TOKEN: process.env.COUNTERSCALE_API_TOKEN }), { mode: 0o600 })'
+      - run: npx wrangler deploy --secrets-file "$RUNNER_TEMP/stats-secrets.json" --var "CF_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/stats-secrets.json"

@@ -1,0 +1,33 @@
+// Counterscale (https://counterscale.dev): cookieless page-view analytics for every site, in one Worker.
+// The Worker code and the prebuilt dashboard come from the npm package @counterscale/server (pinned in
+// package.json); nothing is built here. This file replaces the package's own wrangler.json, which
+// `npx @counterscale/cli install` would otherwise stage in ~/.counterscale.
+//
+// Public paths: /tracker.js (the script every site loads) and /collect (where it sends page views).
+// Everything else is the dashboard, kept private by Cloudflare Access, not by Counterscale's own password
+// (CF_AUTH_ENABLED is "false"). The Access setup is in README.md; without it the dashboard is public.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "counterscale",
+  "main": "node_modules/@counterscale/server/workers/app.ts",
+  "compatibility_date": "2024-12-13",
+  "compatibility_flags": ["nodejs_compat_v2"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "node_modules/@counterscale/server/build/client"
+  },
+  // Workers Analytics Engine keeps 90 days. Counterscale can also roll data up daily into R2 for longer
+  // history; that is off here (no R2 bucket, no cron, CF_STORAGE_ENABLED "false") to keep the setup small.
+  "analytics_engine_datasets": [{ "binding": "WEB_COUNTER_AE", "dataset": "metricsDataset" }],
+  "vars": {
+    "CF_AUTH_ENABLED": "false",
+    "CF_STORAGE_ENABLED": "false"
+  },
+  // Set at deploy by .github/workflows/stats.yml, never committed:
+  //   CF_ACCOUNT_ID (var, from the CLOUDFLARE_ACCOUNT_ID secret) and
+  //   CF_BEARER_TOKEN (secret, from COUNTERSCALE_API_TOKEN: a token with Account → Account Analytics → Read,
+  //   which the dashboard uses to query Analytics Engine).
+  "routes": [{ "pattern": "stats.torahlearningtools.com", "custom_domain": true }],
+  "workers_dev": false,
+  "observability": { "enabled": true }
+}

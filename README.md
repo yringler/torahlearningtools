@@ -9,6 +9,7 @@ A monorepo of small Torah-learning projects hosted on [torahlearningtools.com](h
 | [`apps/home`](apps/home) | Landing page | https://torahlearningtools.com | `torahlearningtools-home` (static assets) |
 | [`apps/baalpeh`](apps/baalpeh) | Mishnah Ba'al Peh: learn mishnayos by heart (React client, Worker API, D1) | https://byheart.torahlearningtools.com | `baalpeh` + D1 `baalpeh` |
 | [`apps/cheder-flashcards`](apps/cheder-flashcards) | Hebrew → English vocabulary flashcards for kids | https://chederflashcards.torahlearningtools.com | `cheder-flashcards` (static assets) |
+| [`apps/stats`](apps/stats) | Page-view analytics for all the sites (Counterscale), behind Cloudflare Access | https://stats.torahlearningtools.com | `counterscale` (from `@counterscale/server`) |
 
 `apps/baalpeh` and `apps/cheder-flashcards` were merged in from
 [yringler/baalpeh](https://github.com/yringler/baalpeh) and

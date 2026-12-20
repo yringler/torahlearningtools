@@ -9,6 +9,24 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Word Quiz" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <!-- Page views for stats.torahlearningtools.com (Counterscale, torahlearningtools repo apps/stats):
+         no cookies, nothing personal. Site ID = host. Not on other hosts (local, previews), not in our apps. -->
+    <script>
+      (function () {
+        function load() {
+          var h = location.hostname.replace(/^www\./, "");
+          if (!/(^|\.)(torahlearningtools|shaarhayichudresources)\.com$/.test(h)) return;
+          if ("TLTFamily" in window || /TorahLearningTools(Android|Family)\//.test(navigator.userAgent)) return;
+          var s = document.createElement("script");
+          s.id = "counterscale-script";
+          s.src = "https://stats.torahlearningtools.com/tracker.js";
+          s.setAttribute("data-site-id", h);
+          document.head.appendChild(s);
+        }
+        if (document.readyState === "complete") load();
+        else addEventListener("load", load);
+      })();
+    </script>
   </head>
   <body>
     <main id="app"></main>
