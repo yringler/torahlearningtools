@@ -74,6 +74,14 @@ class ShellRootState extends State<ShellRoot> {
   Set<ToolId> _everLoaded = {};
   bool _gateOpen = false;
 
+  /// Whether this run of setup shows a Back button: decided when setup starts (the mode was not child yet), not from
+  /// the live mode. SetupFlow saves mode child before it calls onDone, and if the wrapper went away at that moment the
+  /// flow would be remounted at its first step and its onDone would never run (it is no longer mounted).
+  bool _setupCancellable = false;
+
+  /// Keeps SetupFlow's state across any change of the widgets around it.
+  final GlobalKey _setupKey = GlobalKey(debugLabel: 'setup');
+
   Services get _s => widget.services;
 
   @visibleForTesting
@@ -142,6 +150,7 @@ class ShellRootState extends State<ShellRoot> {
     setState(() {
       _everLoaded = everLoaded;
       _route = route;
+      _setupCancellable = settings.mode != FamilyMode.child;
     });
     // Exactly one enabled tool opens straight into it on a cold start, in child mode only (01 §2). Open mode keeps
     // Home: its tiles are the point of the mode.
@@ -258,7 +267,10 @@ class ShellRootState extends State<ShellRoot> {
   /// Child setup, from Screen A, the Parents page or the Home card. The same flow every time.
   void _startSetup() {
     if (!mounted) return;
-    setState(() => _route = ShellRoute.setup);
+    setState(() {
+      _setupCancellable = _s.settings.current.mode != FamilyMode.child;
+      _route = ShellRoute.setup;
+    });
   }
 
   /// Back out of setup while the mode is not child yet (setup saves nothing until it completes): open mode goes
@@ -330,9 +342,10 @@ class ShellRootState extends State<ShellRoot> {
       case ShellRoute.choose:
         return ChooseModeScreen(onNotNow: _chooseOpen, onSetUp: _startSetup);
       case ShellRoute.setup:
-        final setup = widget.deps.setupBuilder(context, _s, _onSetupDone);
-        // Until child mode is saved, a way back out is shown (open mode and the unchosen device have no other exit).
-        if (_s.settings.current.mode == FamilyMode.child) return setup;
+        final setup = KeyedSubtree(key: _setupKey, child: widget.deps.setupBuilder(context, _s, _onSetupDone));
+        // Setup started outside child mode gets a way back out (open mode and the unchosen device have no other exit).
+        // Fixed for the whole run, so the tree keeps its shape when setup saves mode child just before onDone.
+        if (!_setupCancellable) return setup;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Parental controls'),
