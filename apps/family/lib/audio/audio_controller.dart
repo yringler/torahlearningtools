@@ -53,6 +53,10 @@ class AudioController {
   final Duration loadTimeout;
   Timer? _loadTimer;
 
+  /// While the player opens a recording (resolving redirects, setting the source): controls wait for it, or a seek
+  /// or pause sent right after the load would be undone by the open (its start position, its autoplay).
+  Future<void>? _opening;
+
   final Map<ToolId, Set<AudioPageSink>> _sinks = {};
   final List<StreamSubscription<Object?>> _subs = [];
   final StreamController<void> _changes = StreamController.broadcast();
@@ -111,6 +115,11 @@ class AudioController {
             _send(tool, _idlePayload(session, ''));
           }
           return;
+        }
+        final opening = _opening;
+        if (opening != null) {
+          await opening;
+          if (!identical(_owner, o)) return;
         }
         switch (action) {
           case 'play':
@@ -171,6 +180,8 @@ class AudioController {
 
   /// Pauses [tool]'s audio (leaving the tool without background audio, the app going to the background).
   Future<void> pauseFor(ToolId tool) async {
+    final opening = _opening;
+    if (opening != null && _owner?.tool == tool) await opening;
     if (_owner?.tool == tool && player.snapshot.active) await player.pause();
   }
 
@@ -226,6 +237,8 @@ class AudioController {
     _loadTimer = Timer(loadTimeout, () {
       if (identical(_owner, owner) && !_started(player.snapshot.state)) _fail(owner);
     });
+    final opened = Completer<void>();
+    _opening = opened.future;
     try {
       await player.open(
         PlayerItem(
@@ -244,6 +257,9 @@ class AudioController {
     } catch (e) {
       debugPrint('Native audio could not open ${track.id}: $e');
       if (identical(_owner, owner)) _fail(owner);
+    } finally {
+      if (identical(_opening, opened.future)) _opening = null;
+      opened.complete();
     }
   }
 

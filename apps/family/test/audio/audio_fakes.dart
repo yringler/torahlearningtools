@@ -16,6 +16,9 @@ class FakeNativePlayer implements NativePlayer {
   /// The state open() reports (default: playing with autoplay, else paused); [openThrows] makes open() throw.
   AudioPlayerState? openState;
   Object? openThrows;
+
+  /// When set, open() waits for it (a slow redirect or source) before it reports anything.
+  Completer<void>? openGate;
   final _snapshots = StreamController<PlayerSnapshot>.broadcast(sync: true);
   PlayerSnapshot _s = PlayerSnapshot.idle;
 
@@ -38,6 +41,11 @@ class FakeNativePlayer implements NativePlayer {
     this.item = item;
     openedAt = start;
     calls.add('open:${item.uri}');
+    final gate = openGate;
+    if (gate != null) {
+      await gate.future;
+      calls.add('opened');
+    }
     final e = openThrows;
     if (e != null) throw e;
     emit(

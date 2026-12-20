@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tlt_family/audio/audio_controller.dart';
 import 'package:tlt_family/audio/native_player.dart';
@@ -196,6 +198,33 @@ void main() {
     expect(p.lastPlayer, containsPair('state', 'error'));
     expect(quick.owner, isNull);
     expect(player.calls.last, 'stop');
+  });
+
+  test('a seek or pause sent while the recording opens is applied after it opens, in order', () async {
+    // Bedtime's Continue: audio.load at the story's start, then a seek to the saved position at once.
+    player.openGate = Completer<void>();
+    final loading = audio.handle(_tool, _load('p1', '1'));
+    final seek = audio.handle(_tool, const AudioControl(session: 'p1', action: 'seek', value: 1422));
+    final pause = audio.handle(_tool, const AudioControl(session: 'p1', action: 'pause'));
+    await Future<void>.delayed(Duration.zero);
+    expect(player.calls, ['open:https://chassidus.torahlearningtools.com/a/1.mp3']);
+    player.openGate!.complete();
+    await Future.wait([loading, seek, pause]);
+    expect(player.calls, ['open:https://chassidus.torahlearningtools.com/a/1.mp3', 'opened', 'seek:1422.0', 'pause']);
+    expect(page.lastPlayer, containsPair('state', 'paused'));
+    expect(page.lastPlayer, containsPair('position', 1422.0));
+  });
+
+  test('a control waiting for an open that is replaced by another session is dropped', () async {
+    player.openGate = Completer<void>();
+    final first = audio.handle(_tool, _load('p1', '1'));
+    final seek = audio.handle(_tool, const AudioControl(session: 'p1', action: 'seek', value: 50));
+    player.openGate!.complete();
+    player.openGate = null;
+    await audio.handle(_tool, _load('p2', '2'));
+    await Future.wait([first, seek]);
+    expect(player.calls.where((c) => c.startsWith('seek')), isEmpty);
+    expect(audio.owner?.session, 'p2');
   });
 
   test('a load that starts in time is not timed out', () async {
