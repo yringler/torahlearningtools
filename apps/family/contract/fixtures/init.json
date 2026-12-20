@@ -83,8 +83,9 @@
         "contract": 1,
         "shell": { "platform": "android", "version": "1.0.0" },
         "tool": "bedtimestories",
-        "settings": {},
-        "time": null
+        "settings": { "downloads": true, "backgroundAudio": true },
+        "time": null,
+        "audio": { "version": 1 }
       }
     },
     {
