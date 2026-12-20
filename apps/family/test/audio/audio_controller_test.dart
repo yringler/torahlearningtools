@@ -227,6 +227,31 @@ void main() {
     expect(audio.owner?.session, 'p2');
   });
 
+  test('stop then load of the same session (the next story): the late release does not stop the new one', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    player.stopGate = Completer<void>();
+    final stop = audio.handle(_tool, const AudioControl(session: 'p1', action: 'stop'));
+    final next = audio.handle(_tool, _load('p1', '2'));
+    await Future<void>.delayed(Duration.zero);
+    // The page has been told idle for the old recording before anything of the new one.
+    expect(page.lastPlayer, containsPair('state', 'idle'));
+    expect(page.lastPlayer, containsPair('id', '1'));
+    expect(player.calls.last, 'stop');
+    player.stopGate!.complete();
+    player.stopGate = null;
+    await Future.wait([stop, next]);
+    expect(player.calls.sublist(player.calls.length - 3), [
+      'stop',
+      'stopped',
+      'open:https://chassidus.torahlearningtools.com/a/2.mp3',
+    ]);
+    expect(page.lastPlayer, containsPair('id', '2'));
+    expect(page.lastPlayer, containsPair('state', 'playing'));
+    expect(audio.owner?.track.id, '2');
+    final after = page.of('audio.player').skipWhile((m) => m['id'] != '2');
+    expect(after.where((m) => m['state'] == 'idle'), isEmpty);
+  });
+
   test('a load that starts in time is not timed out', () async {
     final quick = AudioController(
       player: player,

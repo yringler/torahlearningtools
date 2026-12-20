@@ -57,6 +57,13 @@ class AudioController {
   /// or pause sent right after the load would be undone by the open (its start position, its autoplay).
   Future<void>? _opening;
 
+  /// The open in [_opening] has reached the player: snapshots before that are the previous recording's.
+  bool _openCalled = false;
+
+  /// A stop that is still releasing the player: a load waits for it, or the stop's late "idle" would land on the new
+  /// recording (Bedtime's next story is a stop and a load of the same session, back to back).
+  Future<void>? _stopping;
+
   final Map<ToolId, Set<AudioPageSink>> _sinks = {};
   final List<StreamSubscription<Object?>> _subs = [];
   final StreamController<void> _changes = StreamController.broadcast();
@@ -239,7 +246,12 @@ class AudioController {
     });
     final opened = Completer<void>();
     _opening = opened.future;
+    _openCalled = false;
     try {
+      final stopping = _stopping;
+      if (stopping != null) await stopping;
+      if (!identical(_owner, owner)) return;
+      _openCalled = true;
       await player.open(
         PlayerItem(
           id: track.id,
@@ -276,7 +288,7 @@ class AudioController {
     _loadTimer?.cancel();
     _send(o.tool, _playerPayload(o, player.snapshot.copyWith(state: AudioPlayerState.error)));
     if (identical(_owner, o)) _owner = null;
-    unawaited(player.stop().catchError((Object _) {}));
+    unawaited(_release());
     if (!_changes.isClosed) _changes.add(null);
   }
 
@@ -284,9 +296,22 @@ class AudioController {
     _loadTimer?.cancel();
     final o = _owner;
     _owner = null;
-    await player.stop();
+    // Told before the player is released: a load for the same session may follow at once, and its state must come
+    // after this "idle".
     if (o != null) _send(o.tool, _idlePayload(o.session, o.track.id));
     _changes.add(null);
+    await _release();
+  }
+
+  /// Stops the player; [_stopping] until it has.
+  Future<void> _release() async {
+    final f = player.stop().catchError((Object _) {});
+    _stopping = f;
+    try {
+      await f;
+    } finally {
+      if (identical(_stopping, f)) _stopping = null;
+    }
   }
 
   PlayerSnapshot? _lastSnapshot;
@@ -295,7 +320,9 @@ class AudioController {
     final o = _owner;
     final stateChanged = _lastSnapshot?.state != s.state;
     _lastSnapshot = s;
-    if (o != null) {
+    // While a load waits for the player, what the player reports is the previous recording's (or its release).
+    final stale = _opening != null && (!_openCalled || s.state == AudioPlayerState.idle);
+    if (o != null && !stale) {
       if (_started(s.state)) _loadTimer?.cancel();
       switch (s.state) {
         case AudioPlayerState.error:

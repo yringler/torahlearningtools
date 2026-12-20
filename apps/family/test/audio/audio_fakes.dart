@@ -19,6 +19,9 @@ class FakeNativePlayer implements NativePlayer {
 
   /// When set, open() waits for it (a slow redirect or source) before it reports anything.
   Completer<void>? openGate;
+
+  /// When set, stop() waits for it before it reports idle (the platform player releasing slowly).
+  Completer<void>? stopGate;
   final _snapshots = StreamController<PlayerSnapshot>.broadcast(sync: true);
   PlayerSnapshot _s = PlayerSnapshot.idle;
 
@@ -85,6 +88,11 @@ class FakeNativePlayer implements NativePlayer {
   Future<void> stop() async {
     calls.add('stop');
     item = null;
+    final gate = stopGate;
+    if (gate != null) {
+      await gate.future;
+      calls.add('stopped');
+    }
     emit(PlayerSnapshot.idle);
   }
 }

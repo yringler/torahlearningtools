@@ -71,6 +71,9 @@ class JustAudioPlayer implements NativePlayer {
   /// Between open() and its source being set: just_audio is idle then, which is not a release.
   bool _opening = false;
 
+  /// Counts open() and stop() calls: a stop that finishes after a newer open must not report "idle" over it.
+  int _generation = 0;
+
   @override
   PlayerSnapshot get snapshot => _last;
 
@@ -79,6 +82,7 @@ class JustAudioPlayer implements NativePlayer {
 
   @override
   Future<void> open(PlayerItem item, {required double start, required double rate, required bool autoplay}) async {
+    _generation++;
     _item = item;
     _failed = false;
     _opening = true;
@@ -143,10 +147,12 @@ class JustAudioPlayer implements NativePlayer {
 
   @override
   Future<void> stop() async {
+    final generation = ++_generation;
     _item = null;
     _failed = false;
     _opening = false;
     await _player.stop();
+    if (generation != _generation) return;
     _handler.mediaItem.add(null);
     _emit(force: PlayerSnapshot.idle);
   }
