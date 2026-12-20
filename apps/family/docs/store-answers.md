@@ -10,6 +10,10 @@ notes (`ios/review_notes.txt`, also used for Play's App access instructions).
 Two owner decisions recorded here: **Turnstile is not used in the app** (approved), and the app is listed **in the
 Kids category, ages 6–8** on iOS and under the **Families policy** on Play (the plan's recommendation, 01 §8 Q1).
 
+The app opens in **open mode** by default (no PIN, no time limits, all tools on). **Parental controls** are an optional
+mode the parent turns on (PIN, tool choice, time limits). Links out are gated in both modes: the PIN with parental
+controls on, a grown-up question (the adult check) in open mode. See `docs/family-app/05-open-mode.md`.
+
 ## What the app sends anywhere
 
 | Data | Who sends it | Where | Why |
@@ -49,7 +53,7 @@ Functionality.
 - Age rating questionnaire: **None** for every content item (violence, horror, mature themes, profanity, gambling,
   contests, medical, alcohol/tobacco/drugs, sexual content, nudity). User-generated content: **No**. Messaging or
   chat: **No**. Advertising: **No**. Unrestricted web access: **No** (each tool stays on its own host; links out are
-  behind the parent PIN). Parental controls: **Yes**. Age assurance: **No**. Expected rating: **4+**.
+  behind a parental gate: the parent PIN with parental controls on, a grown-up question in open mode). Parental controls: **Yes**. Age assurance: **No**. Expected rating: **4+**.
 - Content rights: all content is ours (no third-party content).
 - Export compliance: uses only standard HTTPS (exempt). `ios/Runner/Info.plist` sets
   `ITSAppUsesNonExemptEncryption = NO`, so TestFlight doesn't ask per build.
@@ -63,7 +67,8 @@ Functionality.
 ### Screenshots
 
 Lead with the native parts (guideline 4.2): the Home screen, the parent area with per-tool limits, the time bar and
-the time's-up screen, then the tools. iPhone 6.9" and iPad 13" sizes are required.
+the time's-up screen (parental-controls mode), then the tools. Show the open-mode Home too, since that is the default.
+iPhone 6.9" and iPad 13" sizes are required.
 
 ## Google Play: Play Console
 
@@ -73,12 +78,13 @@ the time's-up screen, then the tools. iPhone 6.9" and iPad 13" sizes are require
 | --- | --- |
 | Privacy policy | `https://torahlearningtools.com/privacy` |
 | Ads | No |
-| App access | All functionality is available without special access. Add the review notes text as instructions anyway (PIN setup, the optional email, By Heart guest mode). |
+| App access | All functionality is available without special access. Add the review notes text as instructions anyway (the first-launch choice, PIN setup for parental-controls mode, the optional email, By Heart guest mode). |
 | Target audience and content | Ages **6–8** (and 9–12 if you like; 02 §6). This puts the app under the **Families policy**, which it meets: no ads, no SDKs, no AAID or device identifiers sent, no location, content suitable for children. |
 | Teacher Approved | Optional; can be requested once the app is live. |
 | Content rating (IARC) | Category "Reference, News, or Educational". No to violence, sexuality, language, controlled substances, gambling, user interaction/sharing, location sharing, purchases. Expected: Everyone / PEGI 3. |
 | News app, government, financial, health | No |
 | Category | Education; contact email `admin@torahlearningtools.com`; website `https://torahlearningtools.com` |
+| Foreground service permissions | **Media playback** (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, from audio_service): "Plays recorded audio while the screen is off or the user switches apps: stories (Kids' Stories, Bedtime Stories, Story Library) and shiurim (Chassidus Shiurim Archive, Explore the Shiurim, Shiurim Collections). The user starts and stops playback, with media controls in the notification." Play asks for a short video (a YouTube or Drive link) showing playback continuing with the screen off, in a story and in a shiur. |
 
 ### Data safety
 
