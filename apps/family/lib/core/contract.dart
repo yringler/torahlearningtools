@@ -54,7 +54,8 @@ Map<String, Object?> initPayload(
   if (nativeAudio && toolInfo(tool).nativeAudio) 'audio': {'version': audioContractVersion},
 };
 
-/// ToolSettingsMap[tool]: By Heart and Flashcards get their full settings object; the story and shiurim tools `{}`.
+/// ToolSettingsMap[tool]: By Heart and Flashcards get their full settings object; the shiurim and story tools get
+/// their audio settings (downloads, backgroundAudio).
 Map<String, Object?> settingsPayload(ToolId tool, FamilySettings s) {
   switch (tool) {
     case ToolId.byheart:
@@ -70,12 +71,11 @@ Map<String, Object?> settingsPayload(ToolId tool, FamilySettings s) {
     case ToolId.shiurim:
     case ToolId.shiurimexplore:
     case ToolId.shiurimcollections:
-      final p = s.audio(tool);
-      return {SettingKey.downloads: p.downloads, SettingKey.backgroundAudio: p.backgroundAudio};
     case ToolId.kidsstories:
     case ToolId.bedtimestories:
     case ToolId.storylibrary:
-      return {};
+      final p = s.audio(tool);
+      return {SettingKey.downloads: p.downloads, SettingKey.backgroundAudio: p.backgroundAudio};
   }
 }
 

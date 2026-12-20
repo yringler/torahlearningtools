@@ -27,7 +27,7 @@ export interface FlashcardsSettings {
   readonly lockMix: boolean;
 }
 
-/** The shiurim tools (the Chassidus Shiurim Archive, Explore, Collections): what the parent allows for audio. */
+/** The shiurim tools and the story tools: what the parent allows for native audio. */
 export interface ShiurimSettings {
   /** Classes may be downloaded for offline listening. */
   readonly downloads: boolean;
@@ -35,13 +35,13 @@ export interface ShiurimSettings {
   readonly backgroundAudio: boolean;
 }
 
-/** Settings per tool. Tools with no Tier-1 support get an empty object. */
+/** Settings per tool. Tools with no Tier-1 support get an empty object. ShiurimSettings is the audio pair. */
 export interface ToolSettingsMap {
   readonly byheart: ByHeartSettings;
   readonly flashcards: FlashcardsSettings;
-  readonly kidsstories: Readonly<Record<string, never>>;
-  readonly bedtimestories: Readonly<Record<string, never>>;
-  readonly storylibrary: Readonly<Record<string, never>>;
+  readonly kidsstories: ShiurimSettings;
+  readonly bedtimestories: ShiurimSettings;
+  readonly storylibrary: ShiurimSettings;
   readonly shiurim: ShiurimSettings;
   readonly shiurimexplore: ShiurimSettings;
   readonly shiurimcollections: ShiurimSettings;

@@ -44,7 +44,8 @@ class ToolInfo {
   final Set<String> extraHosts;
 
   /// The app plays this tool's audio natively and keeps its downloads (contract `TLTFamily.audio`,
-  /// docs/family-app/02-technical.md §3.6). The shiurim tools.
+  /// docs/family-app/02-technical.md §3.6). The shiurim tools and the story tools. A story page that has not
+  /// shipped the native adapter yet plays in its own WebView, as before (the shell pauses it when hidden).
   final bool nativeAudio;
 
   /// The host of [homeUrl].
@@ -75,7 +76,7 @@ abstract final class SettingKey {
   static const backgroundAudio = 'backgroundAudio';
 }
 
-/// The setting keys of the tools with [ToolInfo.nativeAudio].
+/// The setting keys of the tools with [ToolInfo.nativeAudio] (the shiurim and story tools).
 const Set<String> audioSettingKeys = {SettingKey.downloads, SettingKey.backgroundAudio};
 
 /// In catalog order (the Home order). Hosts as in docs/family-app/02-technical.md §5.2.
@@ -110,7 +111,8 @@ final List<ToolInfo> catalog = List.unmodifiable(<ToolInfo>[
     homeUrl: Uri.parse('https://kidsstories.torahlearningtools.com/'),
     defaultEnabled: true,
     streams: true,
-    settingKeys: {},
+    settingKeys: audioSettingKeys,
+    nativeAudio: true,
   ),
   ToolInfo(
     id: ToolId.bedtimestories,
@@ -120,7 +122,8 @@ final List<ToolInfo> catalog = List.unmodifiable(<ToolInfo>[
     homeUrl: Uri.parse('https://bedtimestories.torahlearningtools.com/'),
     defaultEnabled: true,
     streams: true,
-    settingKeys: {},
+    settingKeys: audioSettingKeys,
+    nativeAudio: true,
   ),
   ToolInfo(
     id: ToolId.storylibrary,
@@ -130,7 +133,8 @@ final List<ToolInfo> catalog = List.unmodifiable(<ToolInfo>[
     homeUrl: Uri.parse('https://storylibrary.torahlearningtools.com/'),
     defaultEnabled: false,
     streams: true,
-    settingKeys: {},
+    settingKeys: audioSettingKeys,
+    nativeAudio: true,
   ),
   // The Chassidus Shiurim Archive (yringler/chassidus-archive, sites/config/site.json). Four sites that link to each
   // other; a link from one of these tools to another switches tools. The landing page belongs to the archive tool.

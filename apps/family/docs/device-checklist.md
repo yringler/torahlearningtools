@@ -44,9 +44,10 @@ only in debug builds).
 
 - [ ] **Audio autoplay between tracks.** Bedtime Stories plays the next track with no tap, on both platforms.
 - [ ] **Keep-awake.** While audio plays, the screen does not sleep; after it stops, the normal timeout returns.
-- [ ] Going to Home or the background pauses playback and stops the clock.
+- [ ] Going to Home or the background pauses a page's own playback and stops the clock.
 - [ ] **Lifecycle on screen lock.** Lock the screen inside a tool for 2 minutes: the time used does not grow while
-      locked, and playback pauses (v1 has no background audio).
+      locked, and a page's own playback pauses. Native audio (Kids' Stories, Bedtime Stories, Story Library, the
+      shiurim tools) keeps playing only with the parent's "Keep listening" switch on, and then its time keeps counting.
 
 ## 4. Navigation and links
 

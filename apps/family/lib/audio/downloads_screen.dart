@@ -95,7 +95,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             subtitle: Text(
               entries.isEmpty
                   ? 'Nothing downloaded yet.'
-                  : '${entries.length} ${entries.length == 1 ? 'class' : 'classes'}, '
+                  : '${entries.length} ${entries.length == 1 ? 'recording' : 'recordings'}, '
                         '${formatBytes(_a.downloads.usedBytes)}',
             ),
           ),
@@ -107,7 +107,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                     child: Padding(
                       padding: EdgeInsets.all(32),
                       child: Text(
-                        'Use the download button on a class to keep it here for listening without the internet.',
+                        'Use the download button on a recording to keep it here for listening without the internet.',
                         textAlign: TextAlign.center,
                       ),
                     ),
