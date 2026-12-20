@@ -387,6 +387,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
         // Not while the time's-up screen covers the tool (a page may still run behind it).
         if (_overlay == _Overlay.timesUp &&
             (message is AudioLoad || (message is AudioControl && message.action == 'play'))) {
+          _audio?.decline(tool, message);
           return;
         }
         _audio?.handle(tool, message);

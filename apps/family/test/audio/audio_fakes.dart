@@ -12,6 +12,10 @@ class FakeNativePlayer implements NativePlayer {
   final List<String> calls = [];
   PlayerItem? item;
   double? openedAt;
+
+  /// The state open() reports (default: playing with autoplay, else paused); [openThrows] makes open() throw.
+  AudioPlayerState? openState;
+  Object? openThrows;
   final _snapshots = StreamController<PlayerSnapshot>.broadcast(sync: true);
   PlayerSnapshot _s = PlayerSnapshot.idle;
 
@@ -34,8 +38,14 @@ class FakeNativePlayer implements NativePlayer {
     this.item = item;
     openedAt = start;
     calls.add('open:${item.uri}');
+    final e = openThrows;
+    if (e != null) throw e;
     emit(
-      PlayerSnapshot(state: autoplay ? AudioPlayerState.playing : AudioPlayerState.paused, position: start, rate: rate),
+      PlayerSnapshot(
+        state: openState ?? (autoplay ? AudioPlayerState.playing : AudioPlayerState.paused),
+        position: start,
+        rate: rate,
+      ),
     );
   }
 

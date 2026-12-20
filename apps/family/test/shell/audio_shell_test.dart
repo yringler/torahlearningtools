@@ -171,7 +171,9 @@ void main() {
     await _end(tester);
   });
 
-  testWidgets('a time\'s-up screen ignores a page that keeps loading audio', (tester) async {
+  testWidgets('a time\'s-up screen answers a page that keeps loading audio with idle, and plays nothing', (
+    tester,
+  ) async {
     final x = await _open(tester);
     x.h.time.states[_tool] = FakeTimeEngine.left(0);
     x.h.time.emit(const TimeExpired(_tool));
@@ -179,6 +181,9 @@ void main() {
     x.h.host.last.listener.onMessage(_load('1'));
     await tester.pump();
     expect(x.player.calls, isEmpty);
+    final answer = x.h.host.last.sent.lastWhere((m) => m['type'] == 'audio.player');
+    expect(answer, containsPair('session', 'p1'));
+    expect(answer, containsPair('state', 'idle'));
     expect(find.byKey(const ValueKey('toolbar-downloads')), findsNothing);
     await _end(tester);
   });

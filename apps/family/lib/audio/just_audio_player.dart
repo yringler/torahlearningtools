@@ -68,6 +68,9 @@ class JustAudioPlayer implements NativePlayer {
   PlayerItem? _item;
   bool _failed = false;
 
+  /// Between open() and its source being set: just_audio is idle then, which is not a release.
+  bool _opening = false;
+
   @override
   PlayerSnapshot get snapshot => _last;
 
@@ -78,6 +81,7 @@ class JustAudioPlayer implements NativePlayer {
   Future<void> open(PlayerItem item, {required double start, required double rate, required bool autoplay}) async {
     _item = item;
     _failed = false;
+    _opening = true;
     _handler.mediaItem.add(
       MediaItem(
         id: item.id,
@@ -94,10 +98,12 @@ class JustAudioPlayer implements NativePlayer {
       // just_audio would follow redirects on its own, unchecked.
       final uri = item.local ? item.uri : await _resolve(item.uri);
       await _player.setAudioSource(AudioSource.uri(uri), initialPosition: start > 0 ? _dur(start) : Duration.zero);
+      if (identical(_item, item)) _opening = false;
     } catch (e) {
       // A refused or missing file. A newer open() may have replaced this one: only report our own failure.
       if (!identical(_item, item)) return;
       debugPrint('Native player could not open ${item.uri}: $e');
+      _opening = false;
       _failed = true;
       _emit();
       return;
@@ -139,6 +145,7 @@ class JustAudioPlayer implements NativePlayer {
   Future<void> stop() async {
     _item = null;
     _failed = false;
+    _opening = false;
     await _player.stop();
     _handler.mediaItem.add(null);
     _emit(force: PlayerSnapshot.idle);
@@ -160,7 +167,8 @@ class JustAudioPlayer implements NativePlayer {
       state = AudioPlayerState.error;
     } else {
       state = switch (ps.processingState) {
-        ProcessingState.idle => AudioPlayerState.paused,
+        // Idle after the source was set: the platform player stopped or was released (the page is told "idle").
+        ProcessingState.idle => _opening ? AudioPlayerState.loading : AudioPlayerState.idle,
         ProcessingState.loading ||
         ProcessingState.buffering => ps.playing ? AudioPlayerState.loading : AudioPlayerState.paused,
         ProcessingState.ready => ps.playing ? AudioPlayerState.playing : AudioPlayerState.paused,

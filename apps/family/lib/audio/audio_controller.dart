@@ -31,8 +31,16 @@ class AudioOwner {
   final bool local;
 }
 
+/// How long a load may take to reach its first sound (or pause) before the page is told it failed.
+const Duration defaultAudioLoadTimeout = Duration(seconds: 45);
+
 class AudioController {
-  AudioController({required this.player, required this.downloads, required this.settings}) {
+  AudioController({
+    required this.player,
+    required this.downloads,
+    required this.settings,
+    this.loadTimeout = defaultAudioLoadTimeout,
+  }) {
     _subs.add(player.snapshots.listen(_onSnapshot));
     _subs.add(downloads.changes.listen((_) => _pushDownloads()));
   }
@@ -40,6 +48,10 @@ class AudioController {
   final NativePlayer player;
   final DownloadStore downloads;
   final SettingsStore settings;
+
+  /// A load still loading after this is reported as an error (the page's element takes over) and released.
+  final Duration loadTimeout;
+  Timer? _loadTimer;
 
   final Map<ToolId, Set<AudioPageSink>> _sinks = {};
   final List<StreamSubscription<Object?>> _subs = [];
@@ -78,8 +90,16 @@ class AudioController {
   }
 
   /// One `audio.*` message from a page of [tool] (other messages are ignored).
+  /// Every load and play is answered: the page shows Pause as soon as it asks, so a message dropped without a
+  /// reply would leave it "playing" with nothing playing.
   Future<void> handle(ToolId tool, ToShell message) async {
-    if (!toolInfo(tool).nativeAudio || !settings.current.isEnabled(tool)) return;
+    if (!toolInfo(tool).nativeAudio) return;
+    // effectiveEnabled, not isEnabled: in open mode every tool is allowed whatever its stored switch says
+    // (Story Library is stored off by default, and every message from it was dropped).
+    if (!settings.current.effectiveEnabled(tool)) {
+      decline(tool, message);
+      return;
+    }
     switch (message) {
       case AudioLoad(:final session, :final track, :final url, :final start, :final rate, :final autoplay):
         await _load(tool, session, track, url, start: start, rate: rate, autoplay: autoplay);
@@ -117,6 +137,26 @@ class AudioController {
     }
   }
 
+  /// Answers a load or play that will not be carried out (the tool is not allowed, or time is up) so the page shows
+  /// it is not playing: "idle" for a load or another session, "paused" for the page's own loaded recording. Other
+  /// messages need no answer.
+  void decline(ToolId tool, ToShell message) {
+    if (!toolInfo(tool).nativeAudio) return;
+    switch (message) {
+      case AudioLoad(:final session, :final track):
+        _send(tool, _idlePayload(session, track.id));
+      case AudioControl(:final session, :final action) when action == 'play':
+        final o = _owner;
+        if (o != null && o.tool == tool && o.session == session) {
+          _send(tool, _playerPayload(o, player.snapshot.copyWith(state: AudioPlayerState.paused)));
+        } else {
+          _send(tool, _idlePayload(session, ''));
+        }
+      default:
+        break;
+    }
+  }
+
   /// Plays a downloaded recording from the native Downloads screen, as [tool]'s audio.
   Future<void> playDownload(ToolId tool, DownloadEntry entry) async {
     final file = downloads.fileFor(entry.id);
@@ -140,6 +180,7 @@ class AudioController {
   }
 
   Future<void> dispose() async {
+    _loadTimer?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }
@@ -178,25 +219,53 @@ class AudioController {
     if (old != null && (old.tool != tool || old.session != session)) {
       _send(old.tool, _idlePayload(old.session, old.track.id));
     }
-    _owner = AudioOwner(tool: tool, session: session, track: track, local: local);
+    final owner = AudioOwner(tool: tool, session: session, track: track, local: local);
+    _owner = owner;
     _changes.add(null);
-    await player.open(
-      PlayerItem(
-        id: track.id,
-        title: track.title,
-        artist: track.artist,
-        album: track.album,
-        duration: track.duration,
-        uri: local ? Uri.file(file.path) : url,
-        local: local,
-      ),
-      start: start,
-      rate: rate,
-      autoplay: autoplay,
-    );
+    _loadTimer?.cancel();
+    _loadTimer = Timer(loadTimeout, () {
+      if (identical(_owner, owner) && !_started(player.snapshot.state)) _fail(owner);
+    });
+    try {
+      await player.open(
+        PlayerItem(
+          id: track.id,
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          duration: track.duration,
+          uri: local ? Uri.file(file.path) : url,
+          local: local,
+        ),
+        start: start,
+        rate: rate,
+        autoplay: autoplay,
+      );
+    } catch (e) {
+      debugPrint('Native audio could not open ${track.id}: $e');
+      if (identical(_owner, owner)) _fail(owner);
+    }
+  }
+
+  /// The load got as far as sound, a pause or an end (or failed): the load timer is done with it.
+  static bool _started(AudioPlayerState s) =>
+      s == AudioPlayerState.playing ||
+      s == AudioPlayerState.paused ||
+      s == AudioPlayerState.ended ||
+      s == AudioPlayerState.error;
+
+  /// [o]'s recording failed: its page is told "error" (its element takes over at the same position) and the player
+  /// is released, so no lock-screen control is left for a recording that does not play.
+  void _fail(AudioOwner o) {
+    _loadTimer?.cancel();
+    _send(o.tool, _playerPayload(o, player.snapshot.copyWith(state: AudioPlayerState.error)));
+    if (identical(_owner, o)) _owner = null;
+    unawaited(player.stop().catchError((Object _) {}));
+    if (!_changes.isClosed) _changes.add(null);
   }
 
   Future<void> _stop() async {
+    _loadTimer?.cancel();
     final o = _owner;
     _owner = null;
     await player.stop();
@@ -210,7 +279,25 @@ class AudioController {
     final o = _owner;
     final stateChanged = _lastSnapshot?.state != s.state;
     _lastSnapshot = s;
-    if (o != null) _send(o.tool, _playerPayload(o, s));
+    if (o != null) {
+      if (_started(s.state)) _loadTimer?.cancel();
+      switch (s.state) {
+        case AudioPlayerState.error:
+          // The load failed, or the stream broke later.
+          _fail(o);
+          return;
+        case AudioPlayerState.idle:
+          // The player stopped or was released by itself (the notification's stop, the platform): nothing is
+          // loaded for this session any more.
+          _loadTimer?.cancel();
+          _owner = null;
+          _send(o.tool, _idlePayload(o.session, o.track.id));
+          if (!_changes.isClosed) _changes.add(null);
+          return;
+        default:
+          _send(o.tool, _playerPayload(o, s));
+      }
+    }
     if (stateChanged && !_changes.isClosed) _changes.add(null);
   }
 

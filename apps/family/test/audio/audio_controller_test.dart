@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tlt_family/audio/audio_controller.dart';
+import 'package:tlt_family/audio/native_player.dart';
 import 'package:tlt_family/core/catalog.dart';
 import 'package:tlt_family/core/contract.dart';
 import 'package:tlt_family/core/settings.dart';
@@ -113,11 +114,105 @@ void main() {
     expect(audio.owner, isNull);
   });
 
-  test('a switched-off tool is ignored', () async {
+  test('a switched-off tool plays nothing, and its page is told idle (never left showing Pause)', () async {
     final s = settings.current;
     await settings.save(s.withTool(_tool, s.tool(_tool).copyWith(enabled: false)));
     await audio.handle(_tool, _load('p1', '1'));
     expect(player.calls, isEmpty);
+    expect(page.lastPlayer, containsPair('session', 'p1'));
+    expect(page.lastPlayer, containsPair('state', 'idle'));
+    await audio.handle(_tool, const AudioControl(session: 'p1', action: 'play'));
+    expect(player.calls, isEmpty);
+    expect(page.lastPlayer, containsPair('state', 'idle'));
+  });
+
+  test('open mode: a tool stored off (Story Library by default) plays', () async {
+    // The owner's bug: in open mode Story Library is allowed but stored off, and every audio message was dropped.
+    final lib = AudioController(
+      player: player,
+      downloads: downloads,
+      settings: FakeSettingsStore(settingsWith({}, mode: FamilyMode.open)),
+    );
+    final libPage = _Page();
+    lib.attach(ToolId.storylibrary, libPage.send);
+    await lib.handle(ToolId.storylibrary, _load('p1', 'de684a1a44', host: 'storiesmedia.torahlearningtools.com'));
+    expect(player.calls, ['open:https://storiesmedia.torahlearningtools.com/a/de684a1a44.mp3']);
+    expect(libPage.lastPlayer, containsPair('state', 'playing'));
+  });
+
+  test('decline: a load is answered idle; a play of the loaded recording, paused', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    audio.decline(_tool, const AudioControl(session: 'p1', action: 'play'));
+    expect(page.lastPlayer, containsPair('state', 'paused'));
+    expect(page.lastPlayer, containsPair('session', 'p1'));
+    audio.decline(_tool, _load('p2', '2'));
+    expect(page.lastPlayer, containsPair('session', 'p2'));
+    expect(page.lastPlayer, containsPair('state', 'idle'));
+    expect(audio.owner?.session, 'p1');
+  });
+
+  test('a player error is reported to the page, and the player is released', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    player.calls.clear();
+    player.emitState(AudioPlayerState.error, position: 42);
+    expect(page.lastPlayer, containsPair('state', 'error'));
+    expect(page.lastPlayer, containsPair('session', 'p1'));
+    expect(page.lastPlayer, containsPair('position', 42.0));
+    expect(player.calls, ['stop']);
+    expect(audio.owner, isNull);
+  });
+
+  test('open() throwing is an error for the page', () async {
+    player.openThrows = Exception('refused redirect');
+    await audio.handle(_tool, _load('p1', '1'));
+    expect(page.lastPlayer, containsPair('state', 'error'));
+    expect(audio.owner, isNull);
+  });
+
+  test('the player stopping or being released by itself tells the page idle', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    player.emit(PlayerSnapshot.idle);
+    expect(page.lastPlayer, containsPair('state', 'idle'));
+    expect(page.lastPlayer, containsPair('session', 'p1'));
+    expect(audio.owner, isNull);
+    // The page's next play is a new load, and plays.
+    await audio.handle(_tool, _load('p1', '1'));
+    expect(page.lastPlayer, containsPair('state', 'playing'));
+  });
+
+  test('a load that never gets past loading is an error after the load timeout', () async {
+    final quick = AudioController(
+      player: player,
+      downloads: downloads,
+      settings: settings,
+      loadTimeout: const Duration(milliseconds: 30),
+    );
+    final p = _Page();
+    quick.attach(_tool, p.send);
+    player.openState = AudioPlayerState.loading;
+    await quick.handle(_tool, _load('p1', '1'));
+    expect(p.lastPlayer, containsPair('state', 'loading'));
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(p.lastPlayer, containsPair('state', 'error'));
+    expect(quick.owner, isNull);
+    expect(player.calls.last, 'stop');
+  });
+
+  test('a load that starts in time is not timed out', () async {
+    final quick = AudioController(
+      player: player,
+      downloads: downloads,
+      settings: settings,
+      loadTimeout: const Duration(milliseconds: 30),
+    );
+    final p = _Page();
+    quick.attach(_tool, p.send);
+    player.openState = AudioPlayerState.loading;
+    await quick.handle(_tool, _load('p1', '1'));
+    player.emitState(AudioPlayerState.playing, position: 1);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(p.lastPlayer, containsPair('state', 'playing'));
+    expect(quick.owner?.session, 'p1');
   });
 
   test('downloads follow the parent setting; a page off the tool is dropped', () async {
