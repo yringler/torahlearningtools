@@ -51,6 +51,6 @@ jobs:
         run: |
           test -n "$COUNTERSCALE_API_TOKEN" || { echo "::error::Add the COUNTERSCALE_API_TOKEN secret (apps/stats/README.md)"; exit 1; }
           node -e 'require("fs").writeFileSync(process.env.RUNNER_TEMP + "/stats-secrets.json", JSON.stringify({ CF_BEARER_TOKEN: process.env.COUNTERSCALE_API_TOKEN }), { mode: 0o600 })'
-      - run: npx wrangler deploy --secrets-file "$RUNNER_TEMP/stats-secrets.json" --var "CF_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID"
+      - run: npx wrangler deploy --secrets-file "$RUNNER_TEMP/stats-secrets.json"
       - if: always()
         run: rm -f "$RUNNER_TEMP/stats-secrets.json"

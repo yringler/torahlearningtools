@@ -51,8 +51,9 @@ Do 1–3 before the first deploy, so the dashboard is never public.
 1. **Read-only API token for the dashboard.** Cloudflare dashboard → Account API tokens → Create token →
    Custom: permission **Account → Account Analytics → Read**, your account only. Add it on GitHub
    (`yringler/torahlearningtools` → Settings → Environments → `production`, or repository secrets) as
-   **`COUNTERSCALE_API_TOKEN`**. The deploy writes it to the Worker as the secret `CF_BEARER_TOKEN`; the
-   account ID comes from the existing `CLOUDFLARE_ACCOUNT_ID` secret. The existing deploy token
+   **`COUNTERSCALE_API_TOKEN`**. The deploy writes it to the Worker as the secret `CF_BEARER_TOKEN`. The
+   account ID is the `CF_ACCOUNT_ID` var in `wrangler.jsonc` (the `CLOUDFLARE_ACCOUNT_ID` GitHub secret is
+   empty; wrangler finds the account from the deploy token). The existing deploy token
    (`docs/cloudflare-setup.md`) already covers the deploy and the custom domain.
 2. **Cloudflare Access for the dashboard.** Zero Trust → Access → Applications → Add an application →
    Self-hosted. Name `Stats`. Public hostname: `stats.torahlearningtools.com`, no path. Add a policy: action
