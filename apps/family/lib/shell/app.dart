@@ -1,5 +1,6 @@
 // The app (docs/family-app/03-plan.md §4.A): routing between SetupFlow, Home, the tool screen and ParentArea, plus
 // the lifecycle hooks. The class name and the `services` parameter are fixed (§2.10): main.dart constructs it.
+// Routing follows the mode (docs/family-app/05-open-mode.md §6): unchosen → Screen A, open → Home, child → as before.
 
 import 'dart:async';
 import 'dart:convert';
@@ -9,7 +10,9 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/contract.dart';
 import '../core/settings.dart';
+import '../core/time.dart';
 import '../services.dart';
+import 'choose_mode.dart';
 import 'home.dart';
 import 'shell_deps.dart';
 import 'tool_screen.dart';
@@ -34,7 +37,9 @@ class FamilyApp extends StatelessWidget {
   }
 }
 
-enum ShellRoute { loading, setup, home, tool, parent }
+/// The routes. [choose] is Screen A (mode unchosen); [openParents] is the Parents page in open mode; [parent] is the
+/// parent area in child mode.
+enum ShellRoute { loading, choose, setup, home, tool, parent, openParents }
 
 class ShellRoot extends StatefulWidget {
   const ShellRoot({super.key, required this.services, required this.deps});
@@ -74,6 +79,24 @@ class ShellRootState extends State<ShellRoot> {
   @visibleForTesting
   ShellRoute get route => _route;
 
+  /// Child mode: limits are in force (time engine, tile labels, the time's-up screen).
+  bool get _childMode => _s.settings.current.mode == FamilyMode.child;
+
+  /// Open mode: no PIN and no limits; the adult check guards links out and the Parents page.
+  bool get _openMode => _s.settings.current.mode == FamilyMode.open;
+
+  /// The tools that may be used now: every catalog tool in open mode, the stored choice otherwise.
+  List<ToolId> get _usableTools {
+    final s = _s.settings.current;
+    return [
+      for (final t in catalog)
+        if (s.effectiveEnabled(t.id)) t.id,
+    ];
+  }
+
+  /// The time state the shell shows: unlimited unless child mode puts limits in force.
+  TimeState _timeFor(ToolId tool) => _childMode ? _s.time.stateFor(tool) : TimeState.unlimited;
+
   @override
   void initState() {
     super.initState();
@@ -106,13 +129,26 @@ class ShellRootState extends State<ShellRoot> {
     }
     if (!mounted) return;
     final settings = _s.settings.current;
+    final ShellRoute route;
+    switch (settings.mode) {
+      // Fresh install: Screen A. A PIN without a finished setup means child setup was interrupted: resume it.
+      case FamilyMode.unchosen:
+        route = pinSet ? ShellRoute.setup : ShellRoute.choose;
+      case FamilyMode.open:
+        route = ShellRoute.home;
+      case FamilyMode.child:
+        route = (!settings.setupDone || !pinSet) ? ShellRoute.setup : ShellRoute.home;
+    }
     setState(() {
       _everLoaded = everLoaded;
-      _route = (!settings.setupDone || !pinSet) ? ShellRoute.setup : ShellRoute.home;
+      _route = route;
     });
-    // Exactly one enabled tool opens straight into it on a cold start (01 §2).
+    // Exactly one enabled tool opens straight into it on a cold start, in child mode only (01 §2). Open mode keeps
+    // Home: its tiles are the point of the mode.
     final enabled = settings.enabledTools;
-    if (_route == ShellRoute.home && enabled.length == 1) _openTool(enabled.single);
+    if (_route == ShellRoute.home && settings.mode == FamilyMode.child && enabled.length == 1) {
+      _openTool(enabled.single);
+    }
   }
 
   // --- lifecycle ------------------------------------------------------------------------------------------------
@@ -146,7 +182,7 @@ class ShellRootState extends State<ShellRoot> {
     if (!mounted) return;
     setState(() {
       final tool = _activeTool;
-      if (tool != null && (!next.isEnabled(tool) || _snapshotOf(tool, next) != _activeSnapshot)) {
+      if (tool != null && (!next.effectiveEnabled(tool) || _snapshotOf(tool, next) != _activeSnapshot)) {
         // The page's settings snapshot is stale: dispose it; the next open gets a fresh one (02 §3.1).
         _activeTool = null;
         _activeSnapshot = null;
@@ -168,7 +204,7 @@ class ShellRootState extends State<ShellRoot> {
   /// Opens [tool], at [url] when a link from another tool asked for one of its pages.
   void _openTool(ToolId tool, [Uri? url]) {
     final settings = _s.settings.current;
-    if (!settings.isEnabled(tool)) return;
+    if (!settings.effectiveEnabled(tool)) return;
     setState(() {
       if (_activeTool != tool) {
         _activeTool = tool;
@@ -185,16 +221,25 @@ class ShellRootState extends State<ShellRoot> {
     setState(() => _route = ShellRoute.home);
   }
 
+  /// The Parents button. Child mode: the PIN, then the parent area. Open mode: the adult check, then the Parents page
+  /// (no PIN, and no session to lock).
   Future<void> _openParents() async {
     if (_gateOpen) return;
     _gateOpen = true;
+    final open = _openMode;
     bool ok;
     try {
-      ok = await _s.gate.unlock(context, reason: 'Parents only: enter your PIN.');
+      ok = open
+          ? await widget.deps.adultGate.unlock(context, reason: 'Parents only: answer this to continue.')
+          : await _s.gate.unlock(context, reason: 'Parents only: enter your PIN.');
     } finally {
       _gateOpen = false;
     }
     if (!ok || !mounted) return;
+    if (open) {
+      setState(() => _route = ShellRoute.openParents);
+      return;
+    }
     _s.session.unlockedNow();
     setState(() => _route = ShellRoute.parent);
   }
@@ -204,9 +249,33 @@ class ShellRootState extends State<ShellRoot> {
     _goHome();
   }
 
+  /// Screen A's "Not now": open mode, the default experience.
+  Future<void> _chooseOpen() async {
+    await _s.settings.save(_s.settings.current.copyWith(mode: FamilyMode.open));
+    _goHome();
+  }
+
+  /// Child setup, from Screen A, the Parents page or the Home card. The same flow every time.
+  void _startSetup() {
+    if (!mounted) return;
+    setState(() => _route = ShellRoute.setup);
+  }
+
+  /// Back out of setup while the mode is not child yet (setup saves nothing until it completes): open mode goes
+  /// Home, an unchosen device goes back to Screen A.
+  void _cancelSetup() {
+    if (!mounted) return;
+    setState(() => _route = _openMode ? ShellRoute.home : ShellRoute.choose);
+  }
+
   void _onSetupDone() {
     if (!mounted) return;
     setState(() => _route = ShellRoute.home);
+  }
+
+  /// The Home card's X: it does not come back on its own.
+  void _dismissSetupPrompt() {
+    unawaited(_s.settings.save(_s.settings.current.copyWith(setupPromptDismissed: true)));
   }
 
   void _onNetworkState(bool down) {
@@ -258,15 +327,32 @@ class ShellRootState extends State<ShellRoot> {
       case ShellRoute.loading:
       case ShellRoute.tool:
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      case ShellRoute.choose:
+        return ChooseModeScreen(onNotNow: _chooseOpen, onSetUp: _startSetup);
       case ShellRoute.setup:
-        return widget.deps.setupBuilder(context, _s, _onSetupDone);
+        final setup = widget.deps.setupBuilder(context, _s, _onSetupDone);
+        // Until child mode is saved, a way back out is shown (open mode and the unchosen device have no other exit).
+        if (_s.settings.current.mode == FamilyMode.child) return setup;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Parental controls'),
+            leading: BackButton(key: const ValueKey('setup-back'), onPressed: _cancelSetup),
+          ),
+          body: setup,
+        );
       case ShellRoute.home:
+        final s = _s.settings.current;
         return HomeScreen(
-          tools: _s.settings.current.enabledTools,
-          timeFor: _s.time.stateFor,
+          tools: _usableTools,
+          timeFor: _timeFor,
           onOpen: _openTool,
           onParents: _openParents,
+          showSetupPrompt: s.mode == FamilyMode.open && !s.setupPromptDismissed,
+          onSetUp: _startSetup,
+          onDismissPrompt: _dismissSetupPrompt,
         );
+      case ShellRoute.openParents:
+        return widget.deps.openParentsBuilder(context, _s, _startSetup, _goHome);
       case ShellRoute.parent:
         // ParentArea handles system back itself (back inside its own pages first, then it leaves, locked) and
         // reports idle input with session.touch(). A second PopScope here would also fire on every back and

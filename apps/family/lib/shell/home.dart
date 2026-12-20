@@ -1,10 +1,12 @@
-// Home (01-concept.md §2): big tiles for the tools the parent switched on, today's time left on limited tools, and a
-// small Parents button. Blocked tools have no tile.
+// Home (01-concept.md §2, 05-open-mode §2.1): big tiles for the tools that may be used, today's time left on limited
+// tools (child mode only: the caller passes TimeState.unlimited otherwise), and a small Parents button. In open mode
+// the dismissible "Using this with children?" card sits above the tiles until it is closed once.
 
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
 import '../core/time.dart';
+import 'choose_mode.dart';
 import 'overlays.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -14,13 +16,21 @@ class HomeScreen extends StatelessWidget {
     required this.timeFor,
     required this.onOpen,
     required this.onParents,
+    this.showSetupPrompt = false,
+    this.onSetUp,
+    this.onDismissPrompt,
   });
 
-  /// The enabled tools, in catalog order.
+  /// The tools that may be used now, in catalog order.
   final List<ToolId> tools;
   final TimeState Function(ToolId tool) timeFor;
   final void Function(ToolId tool) onOpen;
   final VoidCallback onParents;
+
+  /// Open mode, not yet dismissed: the "Using this with children?" card.
+  final bool showSetupPrompt;
+  final VoidCallback? onSetUp;
+  final VoidCallback? onDismissPrompt;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +55,8 @@ class HomeScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (showSetupPrompt && onSetUp != null && onDismissPrompt != null)
+              SetupPromptCard(onSetUp: onSetUp!, onDismiss: onDismissPrompt!),
             Expanded(
               child: tools.isEmpty
                   ? Center(
@@ -99,44 +111,54 @@ class ToolTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final label = tileTimeLabel(time);
+    // The English name is read first; the Hebrew title follows (05-open-mode §11).
     return Card(
       key: ValueKey('tile-${info.id.name}'),
       clipBehavior: Clip.antiAlias,
       color: theme.colorScheme.primaryContainer,
-      child: InkWell(
+      child: Semantics(
+        button: true,
+        label: '${info.name}, Hebrew word ${info.hebrew}. ${info.tagline}${label == null ? '' : '. $label'}',
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                info.hebrew,
-                textDirection: TextDirection.rtl,
-                style: theme.textTheme.headlineMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer),
-              ),
-              const SizedBox(height: 4),
-              Text(info.name, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.onPrimaryContainer)),
-              const SizedBox(height: 4),
-              Text(
-                info.tagline,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer),
-              ),
-              if (label != null) ...[
-                const SizedBox(height: 8),
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  label,
-                  key: ValueKey('tile-time-${info.id.name}'),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onPrimaryContainer,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  info.hebrew,
+                  textDirection: TextDirection.rtl,
+                  style: theme.textTheme.headlineMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  info.name,
+                  style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.onPrimaryContainer),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  info.tagline,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer),
+                ),
+                if (label != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    label,
+                    key: ValueKey('tile-time-${info.id.name}'),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

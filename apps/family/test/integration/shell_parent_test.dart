@@ -61,7 +61,11 @@ class _World {
   );
 
   Future<void> enable(Set<ToolId> tools, {bool setupDone = true}) async {
-    var s = services.settings.current.copyWith(setupDone: setupDone);
+    // An install that finished setup before modes existed migrates to child (05-open-mode §6).
+    var s = services.settings.current.copyWith(
+      setupDone: setupDone,
+      mode: setupDone ? FamilyMode.child : FamilyMode.unchosen,
+    );
     for (final id in ToolId.values) {
       s = s.withTool(id, s.tool(id).copyWith(enabled: tools.contains(id)));
     }
@@ -102,6 +106,10 @@ void main() {
   testWidgets('first run: setup → Home → parent area → Done → Home', (tester) async {
     final w = await _world(withPin: false);
     await _start(tester, w);
+    // A fresh install shows the first-launch choice; "Set up parental controls" starts the child setup.
+    expect(find.byKey(const ValueKey('choose-not-now')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('choose-set-up')));
+    await tester.pumpAndSettle();
     expect(find.byType(SetupFlow), findsOneWidget);
 
     final q = tester.widget<Text>(find.byKey(const ValueKey('adult-question'))).data!;
