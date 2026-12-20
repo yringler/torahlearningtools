@@ -7,12 +7,30 @@
   <meta name="description" content="Privacy policy for Torah Learning Tools: Mishnah Ba'al Peh (By Heart) and Word Quiz (Cheder Flashcards) on the web and on Android, the Torah Learning Tools family app for iPhone, iPad and Android, and the beta Tzivos Hashem mission helpers My Missions and Mission Sheets.">
   <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="/styles.css">
+  <!-- Page views for stats.torahlearningtools.com (Counterscale, torahlearningtools repo apps/stats):
+       no cookies, nothing personal. Site ID = host. Not on other hosts (local, previews), not in our apps. -->
+  <script>
+    (function () {
+      function load() {
+        var h = location.hostname.replace(/^www\./, "");
+        if (!/(^|\.)(torahlearningtools|shaarhayichudresources)\.com$/.test(h)) return;
+        if ("TLTFamily" in window || /TorahLearningTools(Android|Family)\//.test(navigator.userAgent)) return;
+        var s = document.createElement("script");
+        s.id = "counterscale-script";
+        s.src = "https://stats.torahlearningtools.com/tracker.js";
+        s.setAttribute("data-site-id", h);
+        document.head.appendChild(s);
+      }
+      if (document.readyState === "complete") load();
+      else addEventListener("load", load);
+    })();
+  </script>
 </head>
 <body>
   <main class="wrap legal">
     <a class="back" href="/">&larr; Torah Learning Tools</a>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: December 8, 2026</p>
+    <p class="updated">Last updated: December 20, 2026</p>
 
     <p>
       This policy covers the apps published by Yehuda Ringler under the name Torah Learning Tools:
@@ -29,14 +47,32 @@
       websites collect, and they ask for no Android permissions except internet access.
     </p>
     <p>
-      In short: we collect as little as we can and never sell it. There are no ads and no
-      analytics or tracking tools, and nothing is shared for advertising.
+      In short: we collect as little as we can and never sell it. There are no ads, no
+      third-party analytics or tracking tools, and nothing is shared for advertising. The websites
+      count page views with our own tool, without cookies or anything personal (see
+      <a href="#page-views">Page-view counts</a>); the apps don't.
     </p>
     <p>
       The Tzivos Hashem mission helpers work differently from our other apps: they sign in to
       tzivoshashem.com for you, so they keep your password for that site (encrypted), and Mission
       Sheets can send photos of mission sheets to an AI service to read them. Please read
       <a href="#missions">their section</a> before using them.
+    </p>
+
+    <h2 id="page-views">Page-view counts</h2>
+    <p>
+      To see which of our websites and pages are used, each website reports a page view to
+      stats.torahlearningtools.com, our own copy of the open-source tool
+      <a href="https://counterscale.dev">Counterscale</a>, running on Cloudflare. A page view records
+      the site and page address, the page that linked to it and any campaign tags in the link, the
+      country, the browser's user-agent string (which names the browser, its version and the kind of
+      device), and whether it starts a new visit. It uses no cookies and stores
+      no IP address, no device ID and nothing that identifies a person, so page views can't be tied
+      to anyone or followed from site to site. We see only totals. Cloudflare keeps the counts for
+      90 days.
+    </p>
+    <p>
+      The Android apps and the family app don't report page views, even when they show these websites.
     </p>
 
     <h2>Word Quiz (Cheder Flashcards)</h2>

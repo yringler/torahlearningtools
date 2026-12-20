@@ -10,6 +10,7 @@ existing Worker.
 | `apps/home` | `torahlearningtools-home` (does not exist yet; the first deploy creates it) | https://torahlearningtools.com | `.github/workflows/home.yml` |
 | `apps/baalpeh` | `baalpeh` (+ D1 database `baalpeh`) | https://byheart.torahlearningtools.com | `.github/workflows/baalpeh.yml` |
 | `apps/cheder-flashcards` | `cheder-flashcards` | https://chederflashcards.torahlearningtools.com | `.github/workflows/cheder-flashcards.yml` |
+| `apps/stats` | `counterscale` (new; the first deploy creates it) | https://stats.torahlearningtools.com (behind Cloudflare Access) | `.github/workflows/stats.yml`; needs one more secret and the Access setup in [apps/stats/README.md](../apps/stats/README.md) |
 
 Each workflow runs only when files under its own `apps/<name>/` folder (or the workflow file itself)
 change. Pull requests only test and build. Pushes to `main` test, build and deploy.

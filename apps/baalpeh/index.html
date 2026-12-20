@@ -14,6 +14,24 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>משנה בעל פה</title>
+    <!-- Page views for stats.torahlearningtools.com (Counterscale, torahlearningtools repo apps/stats):
+         no cookies, nothing personal. Site ID = host. Not on other hosts (local, previews), not in our apps. -->
+    <script>
+      (function () {
+        function load() {
+          var h = location.hostname.replace(/^www\./, "");
+          if (!/(^|\.)(torahlearningtools|shaarhayichudresources)\.com$/.test(h)) return;
+          if ("TLTFamily" in window || /TorahLearningTools(Android|Family)\//.test(navigator.userAgent)) return;
+          var s = document.createElement("script");
+          s.id = "counterscale-script";
+          s.src = "https://stats.torahlearningtools.com/tracker.js";
+          s.setAttribute("data-site-id", h);
+          document.head.appendChild(s);
+        }
+        if (document.readyState === "complete") load();
+        else addEventListener("load", load);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
