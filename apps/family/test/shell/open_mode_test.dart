@@ -10,6 +10,7 @@ import 'package:tlt_family/shell/app.dart';
 import 'package:tlt_family/shell/copy_link_sheet.dart';
 import 'package:tlt_family/shell/nav_policy.dart';
 import 'package:tlt_family/shell/overlays.dart';
+import 'package:tlt_family/shell/shell_deps.dart';
 
 import 'fakes.dart';
 
@@ -331,4 +332,135 @@ void main() {
       await _end(tester);
     });
   });
+
+  // Regression: SetupFlow saves mode child just before it calls onDone. While the mode was not child the shell wrapped
+  // setup in a Scaffold with a Back button and dropped the wrapper once the mode became child, so the save remounted
+  // the flow at its first step and the old flow (no longer mounted) never called onDone: one tap on "Turn on" put the
+  // parent back at the adult check.
+  group('finishing child setup', () {
+    Future<_SetupProbe> startSetup(WidgetTester tester, Harness h, {required bool fromScreenA}) async {
+      final probe = _SetupProbe();
+      await tester.pumpWidget(FamilyApp(services: h.services, deps: _depsWithSetup(h, probe)));
+      await tester.pumpAndSettle();
+      if (fromScreenA) {
+        await tester.tap(find.byKey(const ValueKey('choose-set-up')));
+      } else {
+        await tester.tap(find.byKey(const ValueKey('home-parents')));
+        await tester.pumpAndSettle();
+        await tester.longPress(find.text('OPEN PARENTS'));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('STEP 0'), findsOneWidget);
+      return probe;
+    }
+
+    Future<void> finish(WidgetTester tester, _SetupProbe probe) async {
+      for (var i = 0; i < _SetupProbe.steps; i++) {
+        await tester.tap(find.byKey(const ValueKey('probe-next')));
+        // A frame before the flow's async work ends, as on a device (the save already reached the shell).
+        await tester.pump();
+        await tester.pumpAndSettle();
+      }
+    }
+
+    testWidgets('from open mode, one tap on the last step lands on child Home', (tester) async {
+      final h = _open(enabled: {ToolId.byheart, ToolId.flashcards});
+      final probe = await startSetup(tester, h, fromScreenA: false);
+      await finish(tester, probe);
+
+      expect(h.settings.current.mode, FamilyMode.child);
+      expect(probe.mounts, 1, reason: 'setup must not restart from its first step');
+      expect(probe.done, 1);
+      expect(find.textContaining('STEP'), findsNothing);
+      expect(find.byKey(const ValueKey('tile-byheart')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tile-storylibrary')), findsNothing);
+      await _end(tester);
+    });
+
+    testWidgets('from Screen A, one tap on the last step lands on child Home', (tester) async {
+      final h = Harness(settings: settingsWith({ToolId.byheart}, setupDone: false), pinSet: false);
+      final probe = await startSetup(tester, h, fromScreenA: true);
+      await finish(tester, probe);
+
+      expect(h.settings.current.mode, FamilyMode.child);
+      expect(probe.mounts, 1);
+      expect(probe.done, 1);
+      expect(find.byKey(const ValueKey('tile-byheart')), findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgets('a resumed setup (PIN saved, mode unchosen) also finishes in one tap', (tester) async {
+      final h = Harness(settings: settingsWith({ToolId.byheart}, setupDone: false), pinSet: true);
+      final probe = _SetupProbe();
+      await tester.pumpWidget(FamilyApp(services: h.services, deps: _depsWithSetup(h, probe)));
+      await tester.pumpAndSettle();
+      expect(find.text('STEP 0'), findsOneWidget);
+      await finish(tester, probe);
+
+      expect(probe.mounts, 1);
+      expect(probe.done, 1);
+      expect(find.byKey(const ValueKey('tile-byheart')), findsOneWidget);
+      await _end(tester);
+    });
+  });
+}
+
+/// The harness's deps with a setup that behaves like SetupFlow: several steps of its own state, and a last step that
+/// saves mode child, does more async work, then calls onDone only if it is still mounted.
+ShellDeps _depsWithSetup(Harness h, _SetupProbe probe) {
+  final d = h.deps;
+  return ShellDeps(
+    toolHost: d.toolHost,
+    everLoaded: d.everLoaded,
+    openExternal: d.openExternal,
+    keepScreenOn: d.keepScreenOn,
+    adultGate: d.adultGate,
+    openParentsBuilder: d.openParentsBuilder,
+    parentAreaBuilder: d.parentAreaBuilder,
+    setupBuilder: (context, services, onDone) => _ProbeSetup(probe: probe, settings: services.settings, onDone: onDone),
+  );
+}
+
+class _SetupProbe {
+  static const steps = 3;
+  int mounts = 0;
+  int done = 0;
+}
+
+class _ProbeSetup extends StatefulWidget {
+  const _ProbeSetup({required this.probe, required this.settings, required this.onDone});
+  final _SetupProbe probe;
+  final SettingsStore settings;
+  final VoidCallback onDone;
+
+  @override
+  State<_ProbeSetup> createState() => _ProbeSetupState();
+}
+
+class _ProbeSetupState extends State<_ProbeSetup> {
+  int _step = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.probe.mounts++;
+  }
+
+  Future<void> _next() async {
+    if (_step < _SetupProbe.steps - 1) {
+      setState(() => _step++);
+      return;
+    }
+    await widget.settings.save(widget.settings.current.copyWith(setupDone: true, mode: FamilyMode.child));
+    // SetupFlow then logs parental_on (real I/O): frames run before onDone, as on a device.
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    if (!mounted) return;
+    widget.probe.done++;
+    widget.onDone();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: TextButton(key: const ValueKey('probe-next'), onPressed: _next, child: Text('STEP $_step')),
+  );
 }
