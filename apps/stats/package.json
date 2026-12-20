@@ -4,6 +4,7 @@
   "private": true,
   "description": "Counterscale analytics for all the sites, served at stats.torahlearningtools.com",
   "scripts": {
+    "postinstall": "node scripts/patch-dataset.mjs",
     "build": "echo \"stats: prebuilt by @counterscale/server, nothing to build\"",
     "check": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
     "deploy": "wrangler deploy"
