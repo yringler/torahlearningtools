@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "torahlearningtools-stats",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // Only reachable on the custom domain, which sits behind Cloudflare Access.
+  // No *.workers.dev or preview URL, since those would bypass Access.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "stats.torahlearningtools.com", "custom_domain": true }
+  ]
+  // Set once with `wrangler secret put` (secrets survive deploys; vars here would be reset by each deploy):
+  //   CF_API_TOKEN        token with Account > Account Analytics > Read
+  //   CF_ACCOUNT_ID       the account id
+  //   ACCESS_TEAM_DOMAIN  your Zero Trust team domain, e.g. "yourteam.cloudflareaccess.com"
+  //   ACCESS_AUD          the Access application's "Application Audience (AUD) Tag"
+  // Until the ACCESS_* ones are set, every request gets 403.
+}

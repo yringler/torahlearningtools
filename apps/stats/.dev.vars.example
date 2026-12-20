@@ -1,0 +1,4 @@
+CF_API_TOKEN=your-analytics-read-token
+CF_ACCOUNT_ID=your-account-id
+# Local dev only: skip the Cloudflare Access check. Never set this in production.
+ALLOW_NO_ACCESS=1
