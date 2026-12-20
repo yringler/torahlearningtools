@@ -8,8 +8,11 @@ import 'package:tlt_webview_bridge/tlt_webview_bridge.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/catalog.dart';
+import '../core/parent_auth.dart';
+import '../parent/open_parents_page.dart';
 import '../parent/parent_area.dart';
 import '../parent/setup_flow.dart';
+import '../parent/ui/adult_check.dart';
 import '../services.dart';
 import 'tool_host.dart';
 import 'tool_view.dart';
@@ -65,6 +68,12 @@ class MemoryEverLoadedStore implements EverLoadedStore {
 }
 
 typedef SetupBuilder = Widget Function(BuildContext context, Services services, VoidCallback onDone);
+typedef OpenParentsBuilder = Widget Function(
+  BuildContext context,
+  Services services,
+  VoidCallback onSetUp,
+  VoidCallback onExit,
+);
 typedef ParentAreaBuilder = Widget Function(
   BuildContext context,
   Services services,
@@ -81,6 +90,8 @@ class ShellDeps {
     required this.keepScreenOn,
     this.setupBuilder = defaultSetup,
     this.parentAreaBuilder = defaultParentArea,
+    this.openParentsBuilder = defaultOpenParents,
+    this.adultGate = const AdultCheckGate(),
   });
 
   factory ShellDeps.production() => ShellDeps(
@@ -102,8 +113,21 @@ class ShellDeps {
   final SetupBuilder setupBuilder;
   final ParentAreaBuilder parentAreaBuilder;
 
+  /// The Parents page in open mode (behind the adult check), with its set-up entry and About.
+  final OpenParentsBuilder openParentsBuilder;
+
+  /// The gate for links out and the Parents button in open mode: the adult check, not the PIN.
+  final ParentGate adultGate;
+
   static Widget defaultSetup(BuildContext context, Services services, VoidCallback onDone) =>
       SetupFlow(services: services, onDone: onDone);
+
+  static Widget defaultOpenParents(
+    BuildContext context,
+    Services services,
+    VoidCallback onSetUp,
+    VoidCallback onExit,
+  ) => OpenParentsPage(services: services, onSetUp: onSetUp, onExit: onExit);
 
   static Widget defaultParentArea(
     BuildContext context,
