@@ -128,8 +128,15 @@ class TimeEngineImpl implements TimeEngine {
 
   // ───────────────────────── Counting ─────────────────────────
 
+  /// Counting happens only in child mode (docs/family-app/05-open-mode.md §2.5): open mode writes no usage.
+  bool get _limitsInForce => settings.current.mode == FamilyMode.child;
+
   @override
   void startCounting(ToolId tool) {
+    if (!_limitsInForce) {
+      stopCounting();
+      return;
+    }
     if (_counting == tool && _timer != null) return;
     if (_counting != null) _addElapsed();
     _timer?.cancel();
@@ -205,6 +212,7 @@ class TimeEngineImpl implements TimeEngine {
 
   @override
   TimeState stateFor(ToolId tool) {
+    if (!_limitsInForce) return TimeState.unlimited;
     final l = _left(tool, _days[_dayKey()]);
     final candidates = [?l.tool, ?l.total];
     if (candidates.isEmpty) return TimeState.unlimited;

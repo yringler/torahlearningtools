@@ -15,6 +15,7 @@ import 'ui/format.dart';
 import 'ui/info_pages.dart';
 import 'ui/settings_builder.dart';
 import 'ui/tool_pages.dart';
+import 'ui/turn_off_page.dart';
 
 /// The parent area. [onExit] when the parent leaves it or the session locks; [onOpenTool] to open a tool from it.
 ///
@@ -194,7 +195,21 @@ class ParentHomePage extends StatelessWidget {
               leading: const Icon(Icons.info_outline),
               title: const Text('About'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _push(context, const AboutPage()),
+              onTap: () => _push(context, AboutPage(services: services)),
+            ),
+            const Divider(),
+            ListTile(
+              key: const ValueKey('nav-parental-state'),
+              leading: const Icon(Icons.family_restroom),
+              title: const Text('Parental controls'),
+              trailing: const Text('On'),
+            ),
+            ListTile(
+              key: const ValueKey('nav-turn-off'),
+              leading: const Icon(Icons.power_settings_new),
+              title: const Text('Turn off parental controls'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _push(context, TurnOffParentalControlsPage(services: services)),
             ),
           ],
         ),

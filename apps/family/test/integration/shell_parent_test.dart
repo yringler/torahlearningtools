@@ -342,6 +342,8 @@ void main() {
 
   testWidgets('real TimeEngineImpl: switching tools keeps counting the new tool; Home stops it', (tester) async {
     final h = await Harness.create(email: false, withPin: true);
+    // Child mode: only child mode counts time (05-open-mode.md §2.5).
+    await h.services.settings.save(h.services.settings.current.copyWith(mode: FamilyMode.child, setupDone: true));
     final t0 = tester.binding.clock.now();
     final clock = FakeTimeSource(DateTime(2026, 12, 3, 10), elapsed: () => tester.binding.clock.now().difference(t0));
     final engine = TimeEngineImpl(clock, h.prefs, h.services.settings);
