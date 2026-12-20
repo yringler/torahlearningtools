@@ -5,7 +5,9 @@ analytics Worker on Workers Analytics Engine. Every site loads its tracker, and 
 dropdown (sites ordered by traffic over the last 90 days) with views, visitors, top pages, referrers,
 countries, browsers and devices for the chosen site and time range.
 
-Nothing is built here. The Worker code and the prebuilt dashboard come from the npm package
+Nothing is built here, with one patch: Counterscale 3.4.1's dashboard queries hard-code the dataset
+`metricsDataset`, so `scripts/patch-dataset.mjs` (run by `postinstall`) points them at this Worker's own
+dataset from `wrangler.jsonc`. The Worker code and the prebuilt dashboard come from the npm package
 `@counterscale/server` (pinned in `package.json`); `wrangler.jsonc` points into `node_modules` and replaces
 the package's own config, so `npx @counterscale/cli install` is not used. `.github/workflows/stats.yml`
 bundles it on pull requests (`npm run check`, a dry run) and deploys from `main`.
@@ -74,6 +76,6 @@ Counterscale's own password is off (`CF_AUTH_ENABLED` "false"): Access is the on
 
 ## Upgrading Counterscale
 
-Bump `@counterscale/server` in `package.json`, `npm install`, `npm run check`. Compare the package's
+Bump `@counterscale/server` in `package.json`, `npm install` (the patch must still report its queries), `npm run check`. Compare the package's
 `wrangler.json` with `wrangler.jsonc` (bindings, `compatibility_date`, flags) and carry over changes; keep
 `name`, `routes` and the dataset name (`torahlearningtools_stats`).
