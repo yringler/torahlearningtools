@@ -1,0 +1,20 @@
+{
+  "name": "@torahlearningtools/stats",
+  "version": "0.0.0",
+  "private": true,
+  "description": "stats.torahlearningtools.com: a small dashboard over Cloudflare Web Analytics for every site on the account",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "typescript": "^5",
+    "vitest": "^3",
+    "wrangler": "^4"
+  }
+}

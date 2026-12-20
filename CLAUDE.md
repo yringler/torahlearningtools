@@ -5,6 +5,7 @@ Small Torah-learning web apps, each deployed as its own Cloudflare Worker.
 - `apps/home` — landing page for torahlearningtools.com (static assets).
 - `apps/baalpeh` — Mishnah Ba'al Peh (Vite + React client, Worker API in `worker/`, D1 migrations). See its `README.md` and `docs/`.
 - `apps/cheder-flashcards` — kids' Hebrew vocabulary flashcards. Read `apps/cheder-flashcards/CLAUDE.md` before changing it.
+- `apps/stats` — private analytics dashboard (Worker reading Cloudflare Web Analytics over GraphQL, behind Cloudflare Access). See its `README.md`; never weaken its Access JWT check.
 - `apps/android` — Android WebView wrapper (Gradle, one flavor per web app) published to Google Play by a manual-only workflow. See its `README.md` and `docs/android-play-setup.md`. Never change an `applicationId`.
 - `apps/family` — the family app (Flutter, iOS and Android, `com.torahlearningtools.family`): a native launcher, parent PIN and time limits around the web tools. Read its `README.md` and `docs/family-app/` first. Flutter 3.50.1; run `flutter` commands inside `apps/family`. Never change its `applicationId` or bundle id.
 
