@@ -256,6 +256,22 @@ void main() {
     expect(page.lastPlayer, containsPair('session', 'p1'));
   });
 
+  test('while a recording opens, the previous file\'s position is not reported as its own', () async {
+    // Bedtime: story 2 (51-290 s of its file) opened while the player still read 796 s from story 1's file; the
+    // page took that as past story 2's end and skipped to story 3.
+    await audio.handle(_tool, _load('p1', '1'));
+    player.openGate = Completer<void>();
+    final next = audio.handle(_tool, _load('p1', '2'));
+    await Future<void>.delayed(Duration.zero);
+    player.emit(const PlayerSnapshot(state: AudioPlayerState.loading, position: 796, duration: 1730));
+    expect(page.lastPlayer, containsPair('id', '2'));
+    expect(page.lastPlayer, containsPair('position', 30.0));
+    player.openGate!.complete();
+    await next;
+    expect(page.lastPlayer, containsPair('state', 'playing'));
+    expect(page.lastPlayer, containsPair('position', 30.0));
+  });
+
   test('a load that starts in time is not timed out', () async {
     final quick = AudioController(
       player: player,

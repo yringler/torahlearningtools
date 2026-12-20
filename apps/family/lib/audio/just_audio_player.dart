@@ -74,6 +74,10 @@ class JustAudioPlayer implements NativePlayer {
   /// Counts open() and stop() calls: a stop that finishes after a newer open must not report "idle" over it.
   int _generation = 0;
 
+  /// The start of the recording being opened: until its source is set, just_audio still reports the previous
+  /// file's position, which a page reads as this one's (Bedtime saw it past the story's end and skipped on).
+  double _openStart = 0;
+
   @override
   PlayerSnapshot get snapshot => _last;
 
@@ -86,6 +90,7 @@ class JustAudioPlayer implements NativePlayer {
     _item = item;
     _failed = false;
     _opening = true;
+    _openStart = start;
     _handler.mediaItem.add(
       MediaItem(
         id: item.id,
@@ -95,7 +100,9 @@ class JustAudioPlayer implements NativePlayer {
         duration: item.duration == null ? null : _dur(item.duration!),
       ),
     );
-    _emit(force: const PlayerSnapshot(state: AudioPlayerState.loading, position: 0));
+    _emit(
+      force: PlayerSnapshot(state: AudioPlayerState.loading, position: start, duration: item.duration, rate: rate),
+    );
     try {
       await _player.setSpeed(rate);
       // A local file is played as it is. A stream is resolved hop by hop, each hop checked against the audio hosts:
@@ -180,6 +187,9 @@ class JustAudioPlayer implements NativePlayer {
         ProcessingState.ready => ps.playing ? AudioPlayerState.playing : AudioPlayerState.paused,
         ProcessingState.completed => AudioPlayerState.ended,
       };
+    }
+    if (_opening) {
+      return PlayerSnapshot(state: state, position: _openStart, duration: _item?.duration, rate: _player.speed);
     }
     final d = _player.duration;
     return PlayerSnapshot(

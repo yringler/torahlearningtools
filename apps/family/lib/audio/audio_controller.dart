@@ -60,6 +60,10 @@ class AudioController {
   /// The open in [_opening] has reached the player: snapshots before that are the previous recording's.
   bool _openCalled = false;
 
+  /// Where the recording in [_opening] starts: the position reported until it has opened (the player may still
+  /// report the previous file's, which a page would read as past this one's end).
+  double _openingStart = 0;
+
   /// A stop that is still releasing the player: a load waits for it, or the stop's late "idle" would land on the new
   /// recording (Bedtime's next story is a stop and a load of the same session, back to back).
   Future<void>? _stopping;
@@ -249,6 +253,7 @@ class AudioController {
     final opened = Completer<void>();
     _opening = opened.future;
     _openCalled = false;
+    _openingStart = start;
     try {
       final stopping = _stopping;
       if (stopping != null) await stopping;
@@ -341,7 +346,7 @@ class AudioController {
           if (!_changes.isClosed) _changes.add(null);
           return;
         default:
-          _send(o.tool, _playerPayload(o, s));
+          _send(o.tool, _playerPayload(o, _opening != null ? s.copyWith(position: _openingStart) : s));
       }
     }
     if (stateChanged && !_changes.isClosed) _changes.add(null);
