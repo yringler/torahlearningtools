@@ -135,7 +135,8 @@ try {
       const meta = document.head.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? null;
       return { violations, meta };
     });
-    check(result.meta === "frame-src 'self'; object-src 'none'", `${tool}: CSP meta in <head>: ${result.meta}`);
+    check(result.meta?.includes("frame-src 'self'; object-src 'none'") && result.meta.startsWith("default-src 'self'"),
+      `${tool}: CSP meta in <head>: ${result.meta}`);
     check(offHost.length === 0, `${tool}: the off-host iframe was never requested (${offHost.length})`);
     check(result.violations.length === 1 && result.violations[0].startsWith("frame-src https://example.com"),
       `${tool}: one violation, for the off-host frame only: ${JSON.stringify(result.violations)}`);

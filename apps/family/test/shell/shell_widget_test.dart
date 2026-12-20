@@ -7,6 +7,7 @@ import 'package:tlt_family/core/reports.dart';
 import 'package:tlt_family/core/settings.dart';
 import 'package:tlt_family/core/time.dart';
 import 'package:tlt_family/shell/app.dart';
+import 'package:tlt_family/shell/copy_link_sheet.dart';
 import 'package:tlt_family/shell/nav_policy.dart';
 import 'package:tlt_family/shell/overlays.dart';
 import 'package:tlt_family/shell/tool_screen.dart';
@@ -353,18 +354,14 @@ void main() {
       await _end(tester);
     });
 
-    testWidgets('a link out asks for the PIN, then opens outside the app', (tester) async {
+    testWidgets('a link out shows the copy sheet, with no PIN', (tester) async {
       final h = await openFlashcards(tester);
       final mail = Uri.parse('mailto:hello@example.com');
-      h.gate.answers.add(false);
-      h.host.last.listener.onNavigation(NavExternal(mail));
+      h.host.last.listener.onNavigation(NavCopyLink(mail));
       await tester.pumpAndSettle();
-      expect(h.opened, isEmpty);
-
-      h.host.last.listener.onNavigation(NavExternal(mail));
-      await tester.pumpAndSettle();
-      expect(h.gate.reasons, hasLength(2));
-      expect(h.opened, [mail]);
+      expect(find.byType(CopyLinkSheet), findsOneWidget);
+      expect(h.gate.reasons, isEmpty);
+      expect(h.adultGate.reasons, isEmpty);
       await _end(tester);
     });
 

@@ -17,9 +17,13 @@ import 'package:tlt_family/shell/shell_deps.dart';
 import 'package:tlt_family/shell/tool_host.dart';
 import 'package:tlt_family/time/server_clock.dart';
 
-/// Settings after setup with exactly [enabled] switched on.
-FamilySettings settingsWith(Set<ToolId> enabled, {Map<ToolId, int>? minutes, bool setupDone = true}) {
-  var s = FamilySettings.initial().copyWith(setupDone: setupDone);
+/// Settings with exactly [enabled] switched on. Child mode once set up (what every install before modes was), unchosen
+/// otherwise; pass [mode] to choose another.
+FamilySettings settingsWith(Set<ToolId> enabled, {Map<ToolId, int>? minutes, bool setupDone = true, FamilyMode? mode}) {
+  var s = FamilySettings.initial().copyWith(
+    setupDone: setupDone,
+    mode: mode ?? (setupDone ? FamilyMode.child : FamilyMode.unchosen),
+  );
   for (final id in ToolId.values) {
     s = s.withTool(id, s.tool(id).copyWith(enabled: enabled.contains(id), dailyMinutes: () => minutes?[id]));
   }
@@ -306,13 +310,15 @@ class Harness {
   final time = FakeTimeEngine();
   final session = FakeSession();
   final gate = FakeGate();
+
+  /// Open mode's gate (links out, the Parents button in open mode).
+  final adultGate = FakeGate();
   final log = FakeChangeLog();
   final reports = FakeReports();
   final timeSource = FakeTimeSource();
   final serverClock = FakeServerClock();
   final host = FakeToolHost();
   final MemoryEverLoadedStore everLoaded;
-  final List<Uri> opened = [];
   final List<bool> keepAwake = [];
 
   /// Native audio, for the shiurim tools' tests (built over [settings] by the test).
@@ -334,12 +340,11 @@ class Harness {
   ShellDeps get deps => ShellDeps(
     toolHost: host,
     everLoaded: everLoaded,
-    openExternal: (uri) async {
-      opened.add(uri);
-      return true;
-    },
     keepScreenOn: (on) async => keepAwake.add(on),
     setupBuilder: (context, services, onDone) => _Stub(label: 'SETUP', onTap: onDone),
+    adultGate: adultGate,
+    openParentsBuilder: (context, services, onSetUp, onExit) =>
+        _Stub(label: 'OPEN PARENTS', onTap: onExit, onLongPress: onSetUp),
     parentAreaBuilder: (context, services, onExit, onOpenTool) =>
         _Stub(label: 'PARENT AREA', onTap: onExit, onLongPress: () => onOpenTool(ToolId.byheart)),
   );

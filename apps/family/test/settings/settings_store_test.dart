@@ -79,7 +79,7 @@ void main() {
   });
 
   test('load applies the catalog upgrade: a tool missing after setup arrives off with a notice', () async {
-    final old = FamilySettings.initial().copyWith(setupDone: true);
+    final old = FamilySettings.initial().copyWith(setupDone: true, mode: FamilyMode.child);
     final json = old.toJson();
     ((json['profiles']! as Map)['default'] as Map)['tools'] = {
       for (final e in (((json['profiles']! as Map)['default'] as Map)['tools'] as Map).entries)

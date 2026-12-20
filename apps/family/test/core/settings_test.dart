@@ -283,6 +283,7 @@ void main() {
     test('a new tool that is on by default still arrives off after setup', () {
       final old = FamilySettings.initial().copyWith(
         setupDone: true,
+        mode: FamilyMode.child,
         profile: FamilySettings.initial().profile.copyWith(
           tools: {...FamilySettings.initial().profile.tools}..remove(ToolId.kidsstories),
         ),

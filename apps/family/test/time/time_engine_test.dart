@@ -11,8 +11,9 @@ import 'package:tlt_family/time/time_engine_impl.dart';
 import '../auth/fakes.dart';
 
 class _Settings implements SettingsStore {
+  // Child mode: limits and counting are in force (open mode is tested separately).
   @override
-  FamilySettings current = FamilySettings.initial();
+  FamilySettings current = FamilySettings.initial().copyWith(mode: FamilyMode.child);
 
   @override
   Stream<FamilySettings> get changes => const Stream.empty();

@@ -14,7 +14,9 @@ import 'package:tlt_family/parent/parent_session_impl.dart';
 import 'package:tlt_family/parent/pin_pad_gate.dart';
 import 'package:tlt_family/parent/setup_flow.dart';
 import 'package:tlt_family/services.dart';
+import 'package:tlt_family/parent/ui/pin_pad.dart';
 import 'package:tlt_family/shell/app.dart';
+import 'package:tlt_family/shell/copy_link_sheet.dart';
 import 'package:tlt_family/shell/nav_policy.dart';
 import 'package:tlt_family/shell/shell_deps.dart';
 import 'package:tlt_family/time/time_engine_impl.dart';
@@ -32,7 +34,6 @@ class _World {
   final ParentSessionImpl session;
   final time = shell.FakeTimeEngine();
   final host = shell.FakeToolHost();
-  final List<Uri> opened = [];
 
   /// The time engine the services use: [time] unless a test sets a real one first.
   TimeEngine? engine;
@@ -53,15 +54,15 @@ class _World {
   late final ShellDeps deps = ShellDeps(
     toolHost: host,
     everLoaded: MemoryEverLoadedStore(),
-    openExternal: (uri) async {
-      opened.add(uri);
-      return true;
-    },
     keepScreenOn: (_) async {},
   );
 
   Future<void> enable(Set<ToolId> tools, {bool setupDone = true}) async {
-    var s = services.settings.current.copyWith(setupDone: setupDone);
+    // An install that finished setup before modes existed migrates to child (05-open-mode §6).
+    var s = services.settings.current.copyWith(
+      setupDone: setupDone,
+      mode: setupDone ? FamilyMode.child : FamilyMode.unchosen,
+    );
     for (final id in ToolId.values) {
       s = s.withTool(id, s.tool(id).copyWith(enabled: tools.contains(id)));
     }
@@ -102,6 +103,10 @@ void main() {
   testWidgets('first run: setup → Home → parent area → Done → Home', (tester) async {
     final w = await _world(withPin: false);
     await _start(tester, w);
+    // A fresh install shows the first-launch choice; "Set up parental controls" starts the child setup.
+    expect(find.byKey(const ValueKey('choose-not-now')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('choose-set-up')));
+    await tester.pumpAndSettle();
     expect(find.byType(SetupFlow), findsOneWidget);
 
     final q = tester.widget<Text>(find.byKey(const ValueKey('adult-question'))).data!;
@@ -295,17 +300,17 @@ void main() {
     await _end(tester);
   });
 
-  testWidgets('an external link behind the real pad', (tester) async {
+  testWidgets('an off-list link shows the copy sheet, with no PIN pad and nothing opened', (tester) async {
     final w = await _world();
     await _start(tester, w);
     await tester.tap(_tile);
     await tester.pumpAndSettle();
     final mail = Uri.parse('mailto:hello@example.com');
-    w.host.last.listener.onNavigation(NavExternal(mail));
+    w.host.last.listener.onNavigation(NavCopyLink(mail));
     await tester.pumpAndSettle();
-    expect(find.text('Open mailto outside the app?'), findsOneWidget);
-    await typePin(tester, Harness.pin);
-    expect(w.opened, [mail]);
+    expect(find.byType(CopyLinkSheet), findsOneWidget);
+    expect(find.text('This link opens outside the app'), findsOneWidget);
+    expect(find.byType(PinPad), findsNothing);
     expect(w.session.unlocked, isFalse);
     await _end(tester);
   });
@@ -342,6 +347,8 @@ void main() {
 
   testWidgets('real TimeEngineImpl: switching tools keeps counting the new tool; Home stops it', (tester) async {
     final h = await Harness.create(email: false, withPin: true);
+    // Child mode: only child mode counts time (05-open-mode.md §2.5).
+    await h.services.settings.save(h.services.settings.current.copyWith(mode: FamilyMode.child, setupDone: true));
     final t0 = tester.binding.clock.now();
     final clock = FakeTimeSource(DateTime(2026, 12, 3, 10), elapsed: () => tester.binding.clock.now().difference(t0));
     final engine = TimeEngineImpl(clock, h.prefs, h.services.settings);

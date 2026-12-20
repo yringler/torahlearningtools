@@ -10,9 +10,12 @@ import '../audio/downloads_screen.dart';
 import '../core/catalog.dart';
 import '../core/change_log.dart';
 import '../core/contract.dart';
+import '../core/settings.dart';
+import '../core/parent_auth.dart';
 import '../core/reports.dart';
 import '../core/time.dart';
 import '../services.dart';
+import 'copy_link_sheet.dart';
 import 'nav_policy.dart';
 import 'overlays.dart';
 import 'shell_deps.dart';
@@ -99,6 +102,15 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
 
   Services get _s => widget.services;
 
+  /// Child mode: the limits are in force. Open mode has none: no time is counted and no time state is shown.
+  bool get _limited => _s.settings.current.mode == FamilyMode.child;
+
+  TimeState get _timeState => _limited ? _s.time.stateFor(widget.tool) : TimeState.unlimited;
+
+  /// The gate for a tool's own "a grown-up is needed" and for the time bonus: the PIN in child mode, the adult check
+  /// in open mode (05-open-mode §5.2). Links out have no gate: they are shown to copy (06-allowlist.md §3.2).
+  ParentGate get _gate => _s.settings.current.mode == FamilyMode.open ? widget.deps.adultGate : _s.gate;
+
   /// The app's native audio for this tool, or null (not a shiurim tool, or the player didn't start).
   AudioController? get _audio => _info.nativeAudio ? _s.audio : null;
 
@@ -179,7 +191,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
 
   void _onShown() {
     _stoppingSent = false;
-    final t = _s.time.stateFor(widget.tool);
+    final t = _timeState;
     if (t.exhausted) {
       _raiseTimesUp(sendStopping: false);
     } else {
@@ -194,7 +206,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     // Native audio counts whenever it plays (02 §3.6): on Home or in the background (where it is paused at once
     // unless the parent allows background audio, see _onAudioChange), and under the offline or blocked screens.
     final background = _nativeActive && _overlay != _Overlay.timesUp;
-    final active = onScreen || background;
+    final active = _limited && (onScreen || background);
     if (active && !_counting) {
       _s.time.startCounting(widget.tool);
       _countingOwner = this;
@@ -233,7 +245,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     if (!mounted) return;
     _sync();
     if (!_nativeActive) return;
-    if (_s.time.stateFor(widget.tool).exhausted) {
+    if (_timeState.exhausted) {
       _onExpired();
       _audio?.pauseFor(widget.tool);
     } else if (_overlay == _Overlay.timesUp || (!(widget.visible && widget.resumed) && !_backgroundAudio)) {
@@ -252,11 +264,11 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
   // --- time -----------------------------------------------------------------------------------------------------
 
   void _pushTime() {
-    _page.send(fromShellTime(_s.time.stateFor(widget.tool)));
+    _page.send(fromShellTime(_timeState));
   }
 
   void _onTimeEvent(TimeEvent e) {
-    if (e.tool != widget.tool || !mounted) return;
+    if (e.tool != widget.tool || !mounted || !_limited) return;
     switch (e) {
       case TimeWarning():
         setState(() {});
@@ -271,7 +283,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     if (!widget.visible && !_counting) return;
     setState(() {});
     final playable = _overlay == _Overlay.none || _overlay == _Overlay.downloads || _nativeActive;
-    if (playable && _s.time.stateFor(widget.tool).exhausted) _onExpired();
+    if (playable && _timeState.exhausted) _onExpired();
   }
 
   void _onExpired() {
@@ -324,27 +336,28 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
     if (_gateOpen) return false;
     _gateOpen = true;
     try {
-      return await _s.gate.unlock(context, reason: reason);
+      return await _gate.unlock(context, reason: reason);
     } finally {
       _gateOpen = false;
     }
   }
 
-  Future<void> _openExternal(Uri uri) async {
-    final where = uri.host.isNotEmpty ? uri.host : uri.scheme;
-    final ok = await _unlock('Open $where outside the app?');
-    if (!ok) return;
-    try {
-      await widget.deps.openExternal(uri);
-    } catch (e) {
-      debugPrint('Could not open $uri: $e');
-    }
+  /// A link the app does not open: the sheet shows it to copy. No gate, in either mode.
+  void _showCopyLink(Uri uri) {
+    if (!mounted) return;
+    showCopyLinkSheet(context, uri);
   }
 
   // --- ToolPageListener -----------------------------------------------------------------------------------------
 
   @override
-  Set<ToolId> get enabledTools => _s.settings.current.enabledTools.toSet();
+  Set<ToolId> get enabledTools {
+    final s = _s.settings.current;
+    return {
+      for (final t in catalog)
+        if (s.effectiveEnabled(t.id)) t.id,
+    };
+  }
 
   @override
   bool get nativeAudio => _audio != null;
@@ -374,6 +387,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
         // Not while the time's-up screen covers the tool (a page may still run behind it).
         if (_overlay == _Overlay.timesUp &&
             (message is AudioLoad || (message is AudioControl && message.action == 'play'))) {
+          _audio?.decline(tool, message);
           return;
         }
         _audio?.handle(tool, message);
@@ -423,8 +437,8 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
         widget.onSwitchTo(tool, url);
       case NavBlocked(:final tool):
         if (tool != null) _setOverlay(_Overlay.blocked, blocked: tool);
-      case NavExternal(:final uri):
-        _openExternal(uri);
+      case NavCopyLink(:final uri):
+        _showCopyLink(uri);
       case NavAllow():
         break;
     }
@@ -475,7 +489,7 @@ class ToolScreenState extends State<ToolScreen> implements ToolPageListener {
             children: [
               ToolBar(
                 toolName: _info.name,
-                time: _s.time.stateFor(widget.tool),
+                time: _timeState,
                 onHome: widget.onHome,
                 onDownloads: _audio != null && _overlay != _Overlay.timesUp ? _openDownloads : null,
               ),

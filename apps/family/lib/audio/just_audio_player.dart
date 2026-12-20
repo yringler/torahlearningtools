@@ -7,9 +7,11 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 
 import '../core/contract.dart';
+import 'audio_redirects.dart';
 import 'native_player.dart';
 
 /// Lock-screen skip sizes, the same as the web player's (packages/ui player core: 15 back, 30 forward).
@@ -58,10 +60,24 @@ class JustAudioPlayer implements NativePlayer {
 
   final AudioPlayer _player;
   final _Handler _handler;
+
+  /// Resolves the redirects of a streamed file before just_audio gets it (audio_redirects.dart).
+  final http.Client _client = http.Client();
   final StreamController<PlayerSnapshot> _snapshots = StreamController.broadcast();
   PlayerSnapshot _last = PlayerSnapshot.idle;
   PlayerItem? _item;
   bool _failed = false;
+
+  /// Between open() and its source being set: just_audio is idle then, which is not a release.
+  bool _opening = false;
+  bool _openAutoplay = false;
+
+  /// Counts open() and stop() calls: a stop that finishes after a newer open must not report "idle" over it.
+  int _generation = 0;
+
+  /// The start of the recording being opened: until its source is set, just_audio still reports the previous
+  /// file's position, which a page reads as this one's (Bedtime saw it past the story's end and skipped on).
+  double _openStart = 0;
 
   @override
   PlayerSnapshot get snapshot => _last;
@@ -71,8 +87,12 @@ class JustAudioPlayer implements NativePlayer {
 
   @override
   Future<void> open(PlayerItem item, {required double start, required double rate, required bool autoplay}) async {
+    _generation++;
     _item = item;
     _failed = false;
+    _opening = true;
+    _openStart = start;
+    _openAutoplay = autoplay;
     _handler.mediaItem.add(
       MediaItem(
         id: item.id,
@@ -82,19 +102,44 @@ class JustAudioPlayer implements NativePlayer {
         duration: item.duration == null ? null : _dur(item.duration!),
       ),
     );
-    _emit(force: const PlayerSnapshot(state: AudioPlayerState.loading, position: 0));
+    _emit(
+      force: PlayerSnapshot(state: AudioPlayerState.loading, position: start, duration: item.duration, rate: rate),
+    );
     try {
       await _player.setSpeed(rate);
-      await _player.setAudioSource(AudioSource.uri(item.uri), initialPosition: start > 0 ? _dur(start) : Duration.zero);
+      // A local file is played as it is. A stream is resolved hop by hop, each hop checked against the audio hosts:
+      // just_audio would follow redirects on its own, unchecked.
+      final uri = item.local ? item.uri : await _resolve(item.uri);
+      // A newer open() or a stop() came while the redirects were resolved: setting this source now would interrupt
+      // the newer one's load ("Loading interrupted") and leave this one loaded instead.
+      if (!identical(_item, item)) return;
+      await _player.setAudioSource(AudioSource.uri(uri), initialPosition: start > 0 ? _dur(start) : Duration.zero);
     } catch (e) {
       // A refused or missing file. A newer open() may have replaced this one: only report our own failure.
       if (!identical(_item, item)) return;
       debugPrint('Native player could not open ${item.uri}: $e');
+      _opening = false;
       _failed = true;
       _emit();
       return;
     }
-    if (autoplay && identical(_item, item)) unawaited(_player.play());
+    if (!identical(_item, item)) return;
+    _opening = false;
+    if (autoplay) unawaited(_player.play());
+    _emit();
+  }
+
+  /// The URL the stream finally comes from: a GET for its first byte, redirects followed by hand (audio_redirects.dart).
+  Future<Uri> _resolve(Uri url) async {
+    final got = await sendAudioRequest(
+      _client,
+      url,
+      headers: {'Range': 'bytes=0-0'},
+    ).timeout(const Duration(seconds: 20));
+    unawaited(got.response.stream.drain<void>().catchError((_) {}));
+    final status = got.response.statusCode;
+    if (status != 200 && status != 206) throw AudioRedirectException('HTTP $status for ${url.host}');
+    return got.url;
   }
 
   @override
@@ -116,9 +161,12 @@ class JustAudioPlayer implements NativePlayer {
 
   @override
   Future<void> stop() async {
+    final generation = ++_generation;
     _item = null;
     _failed = false;
+    _opening = false;
     await _player.stop();
+    if (generation != _generation) return;
     _handler.mediaItem.add(null);
     _emit(force: PlayerSnapshot.idle);
   }
@@ -139,12 +187,22 @@ class JustAudioPlayer implements NativePlayer {
       state = AudioPlayerState.error;
     } else {
       state = switch (ps.processingState) {
-        ProcessingState.idle => AudioPlayerState.paused,
+        // Idle after the source was set: the platform player stopped or was released (the page is told "idle").
+        ProcessingState.idle => _opening ? AudioPlayerState.loading : AudioPlayerState.idle,
         ProcessingState.loading ||
         ProcessingState.buffering => ps.playing ? AudioPlayerState.loading : AudioPlayerState.paused,
         ProcessingState.ready => ps.playing ? AudioPlayerState.playing : AudioPlayerState.paused,
         ProcessingState.completed => AudioPlayerState.ended,
       };
+    }
+    if (_opening) {
+      // Not "paused" while the source loads to play: a page reads that as the listener pausing.
+      return PlayerSnapshot(
+        state: _failed ? AudioPlayerState.error : (_openAutoplay ? AudioPlayerState.loading : AudioPlayerState.paused),
+        position: _openStart,
+        duration: _item?.duration,
+        rate: _player.speed,
+      );
     }
     final d = _player.duration;
     return PlayerSnapshot(

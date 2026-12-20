@@ -10,9 +10,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../core/catalog.dart';
+import '../core/allowed_hosts.dart';
 import '../core/contract.dart';
 import '../core/settings.dart';
-import 'audio_hosts.dart';
 import 'download_store.dart';
 import 'native_player.dart';
 
@@ -31,8 +31,16 @@ class AudioOwner {
   final bool local;
 }
 
+/// How long a load may take to reach its first sound (or pause) before the page is told it failed.
+const Duration defaultAudioLoadTimeout = Duration(seconds: 45);
+
 class AudioController {
-  AudioController({required this.player, required this.downloads, required this.settings}) {
+  AudioController({
+    required this.player,
+    required this.downloads,
+    required this.settings,
+    this.loadTimeout = defaultAudioLoadTimeout,
+  }) {
     _subs.add(player.snapshots.listen(_onSnapshot));
     _subs.add(downloads.changes.listen((_) => _pushDownloads()));
   }
@@ -40,6 +48,26 @@ class AudioController {
   final NativePlayer player;
   final DownloadStore downloads;
   final SettingsStore settings;
+
+  /// A load still loading after this is reported as an error (the page's element takes over) and released.
+  final Duration loadTimeout;
+  Timer? _loadTimer;
+
+  /// While the player opens a recording (resolving redirects, setting the source): controls wait for it, or a seek
+  /// or pause sent right after the load would be undone by the open (its start position, its autoplay).
+  Future<void>? _opening;
+
+  /// The open in [_opening] has reached the player: snapshots before that are the previous recording's.
+  bool _openCalled = false;
+
+  /// Where the recording in [_opening] starts: the position reported until it has opened (the player may still
+  /// report the previous file's, which a page would read as past this one's end).
+  double _openingStart = 0;
+  bool _openingAutoplay = false;
+
+  /// A stop that is still releasing the player: a load waits for it, or the stop's late "idle" would land on the new
+  /// recording (Bedtime's next story is a stop and a load of the same session, back to back).
+  Future<void>? _stopping;
 
   final Map<ToolId, Set<AudioPageSink>> _sinks = {};
   final List<StreamSubscription<Object?>> _subs = [];
@@ -78,8 +106,16 @@ class AudioController {
   }
 
   /// One `audio.*` message from a page of [tool] (other messages are ignored).
+  /// Every load and play is answered: the page shows Pause as soon as it asks, so a message dropped without a
+  /// reply would leave it "playing" with nothing playing.
   Future<void> handle(ToolId tool, ToShell message) async {
-    if (!toolInfo(tool).nativeAudio || !settings.current.isEnabled(tool)) return;
+    if (!toolInfo(tool).nativeAudio) return;
+    // effectiveEnabled, not isEnabled: in open mode every tool is allowed whatever its stored switch says
+    // (Story Library is stored off by default, and every message from it was dropped).
+    if (!settings.current.effectiveEnabled(tool)) {
+      decline(tool, message);
+      return;
+    }
     switch (message) {
       case AudioLoad(:final session, :final track, :final url, :final start, :final rate, :final autoplay):
         await _load(tool, session, track, url, start: start, rate: rate, autoplay: autoplay);
@@ -92,6 +128,11 @@ class AudioController {
           }
           return;
         }
+        final opening = _opening;
+        if (opening != null) {
+          await opening;
+          if (!identical(_owner, o)) return;
+        }
         switch (action) {
           case 'play':
             await player.play();
@@ -102,7 +143,9 @@ class AudioController {
           case 'rate':
             await player.setRate(value ?? 1);
           case 'stop':
-            await _stop();
+            // The page's own stop (a new source, a replay): it knows. An "idle" back would reach it after its next
+            // load and read as a pause of the new recording (Bedtime then froze its sleep timer).
+            await _stop(tell: false);
         }
       case AudioDownloadRequest(:final track):
         if (!settings.current.audio(tool).downloads) return;
@@ -112,6 +155,26 @@ class AudioController {
         await downloads.remove(id);
       case AudioQuery():
         _send(tool, _downloadsPayload());
+      default:
+        break;
+    }
+  }
+
+  /// Answers a load or play that will not be carried out (the tool is not allowed, or time is up) so the page shows
+  /// it is not playing: "idle" for a load or another session, "paused" for the page's own loaded recording. Other
+  /// messages need no answer.
+  void decline(ToolId tool, ToShell message) {
+    if (!toolInfo(tool).nativeAudio) return;
+    switch (message) {
+      case AudioLoad(:final session, :final track):
+        _send(tool, _idlePayload(session, track.id));
+      case AudioControl(:final session, :final action) when action == 'play':
+        final o = _owner;
+        if (o != null && o.tool == tool && o.session == session) {
+          _send(tool, _playerPayload(o, player.snapshot.copyWith(state: AudioPlayerState.paused)));
+        } else {
+          _send(tool, _idlePayload(session, ''));
+        }
       default:
         break;
     }
@@ -131,6 +194,8 @@ class AudioController {
 
   /// Pauses [tool]'s audio (leaving the tool without background audio, the app going to the background).
   Future<void> pauseFor(ToolId tool) async {
+    final opening = _opening;
+    if (opening != null && _owner?.tool == tool) await opening;
     if (_owner?.tool == tool && player.snapshot.active) await player.pause();
   }
 
@@ -140,6 +205,7 @@ class AudioController {
   }
 
   Future<void> dispose() async {
+    _loadTimer?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }
@@ -159,7 +225,7 @@ class AudioController {
   }) async {
     final file = downloads.fileFor(track.id);
     final local = file != null;
-    if (!local && !isAllowedAudioUrl(url)) {
+    if (!local && !AllowedHosts.isAudioUrl(url)) {
       // Not a host the app fetches from: the page's player falls back to its next source.
       _send(tool, {
         ...fromShellAudioPlayer(
@@ -178,30 +244,84 @@ class AudioController {
     if (old != null && (old.tool != tool || old.session != session)) {
       _send(old.tool, _idlePayload(old.session, old.track.id));
     }
-    _owner = AudioOwner(tool: tool, session: session, track: track, local: local);
+    final owner = AudioOwner(tool: tool, session: session, track: track, local: local);
+    _owner = owner;
     _changes.add(null);
-    await player.open(
-      PlayerItem(
-        id: track.id,
-        title: track.title,
-        artist: track.artist,
-        album: track.album,
-        duration: track.duration,
-        uri: local ? Uri.file(file.path) : url,
-        local: local,
-      ),
-      start: start,
-      rate: rate,
-      autoplay: autoplay,
-    );
+    _loadTimer?.cancel();
+    _loadTimer = Timer(loadTimeout, () {
+      if (identical(_owner, owner) && !_started(player.snapshot.state)) _fail(owner);
+    });
+    final opened = Completer<void>();
+    _opening = opened.future;
+    _openCalled = false;
+    _openingStart = start;
+    _openingAutoplay = autoplay;
+    try {
+      final stopping = _stopping;
+      if (stopping != null) await stopping;
+      if (!identical(_owner, owner)) return;
+      _openCalled = true;
+      await player.open(
+        PlayerItem(
+          id: track.id,
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          duration: track.duration,
+          uri: local ? Uri.file(file.path) : url,
+          local: local,
+        ),
+        start: start,
+        rate: rate,
+        autoplay: autoplay,
+      );
+    } catch (e) {
+      debugPrint('Native audio could not open ${track.id}: $e');
+      if (identical(_owner, owner)) _fail(owner);
+    } finally {
+      if (identical(_opening, opened.future)) _opening = null;
+      opened.complete();
+    }
   }
 
-  Future<void> _stop() async {
+  /// The load got as far as sound, a pause or an end (or failed): the load timer is done with it.
+  static bool _started(AudioPlayerState s) =>
+      s == AudioPlayerState.playing ||
+      s == AudioPlayerState.paused ||
+      s == AudioPlayerState.ended ||
+      s == AudioPlayerState.error;
+
+  /// [o]'s recording failed: its page is told "error" (its element takes over at the same position) and the player
+  /// is released, so no lock-screen control is left for a recording that does not play.
+  void _fail(AudioOwner o) {
+    _loadTimer?.cancel();
+    _send(o.tool, _playerPayload(o, player.snapshot.copyWith(state: AudioPlayerState.error)));
+    if (identical(_owner, o)) _owner = null;
+    unawaited(_release());
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  /// Stops and releases the player; with [tell], the owning page is told "idle".
+  Future<void> _stop({bool tell = true}) async {
+    _loadTimer?.cancel();
     final o = _owner;
     _owner = null;
-    await player.stop();
-    if (o != null) _send(o.tool, _idlePayload(o.session, o.track.id));
+    // Told before the player is released: a load for the same session may follow at once, and its state must come
+    // after this "idle".
+    if (o != null && tell) _send(o.tool, _idlePayload(o.session, o.track.id));
     _changes.add(null);
+    await _release();
+  }
+
+  /// Stops the player; [_stopping] until it has.
+  Future<void> _release() async {
+    final f = player.stop().catchError((Object _) {});
+    _stopping = f;
+    try {
+      await f;
+    } finally {
+      if (identical(_stopping, f)) _stopping = null;
+    }
   }
 
   PlayerSnapshot? _lastSnapshot;
@@ -210,9 +330,36 @@ class AudioController {
     final o = _owner;
     final stateChanged = _lastSnapshot?.state != s.state;
     _lastSnapshot = s;
-    if (o != null) _send(o.tool, _playerPayload(o, s));
+    // While a load waits for the player, what the player reports is the previous recording's (or its release).
+    final stale = _opening != null && (!_openCalled || s.state == AudioPlayerState.idle);
+    if (o != null && !stale) {
+      if (_started(s.state)) _loadTimer?.cancel();
+      switch (s.state) {
+        case AudioPlayerState.error:
+          // The load failed, or the stream broke later.
+          _fail(o);
+          return;
+        case AudioPlayerState.idle:
+          // The player stopped or was released by itself (the notification's stop, the platform): nothing is
+          // loaded for this session any more.
+          _loadTimer?.cancel();
+          _owner = null;
+          _send(o.tool, _idlePayload(o.session, o.track.id));
+          if (!_changes.isClosed) _changes.add(null);
+          return;
+        default:
+          _send(o.tool, _playerPayload(o, _opening != null ? _whileOpening(s) : s));
+      }
+    }
     if (stateChanged && !_changes.isClosed) _changes.add(null);
   }
+
+  /// A snapshot while a recording opens: at its start, and "loading" rather than "paused" when it is to play (a
+  /// page reads "paused" as the listener pausing; Bedtime froze its sleep timer on it).
+  PlayerSnapshot _whileOpening(PlayerSnapshot s) => s.copyWith(
+    position: _openingStart,
+    state: s.state == AudioPlayerState.paused && _openingAutoplay ? AudioPlayerState.loading : null,
+  );
 
   void _pushDownloads() {
     final payload = _downloadsPayload();

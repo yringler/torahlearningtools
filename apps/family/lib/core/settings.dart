@@ -263,6 +263,15 @@ class ProfileSettings {
   String toString() => 'ProfileSettings(dailyTotalMinutes: $dailyTotalMinutes, tools: $tools)';
 }
 
+/// The app's mode, stored as `FamilySettings.mode` (docs/family-app/05-open-mode.md §0, §6).
+///
+/// - [unchosen]: a fresh install, before the first-launch choice (Screen A).
+/// - [open]: the default after the choice. Every catalog tool is usable; no limits, no PIN, no time counting.
+/// - [child]: parental controls on. Stored tool choices and limits apply; the PIN guards the parent area.
+///
+/// JSON value: the enum name.
+enum FamilyMode { unchosen, open, child }
+
 /// Everything the parent sets. Immutable; SettingsStore.save replaces it as a whole.
 @immutable
 class FamilySettings {
@@ -270,6 +279,8 @@ class FamilySettings {
     this.schema = settingsSchema,
     this.catalogVersion = 0,
     this.setupDone = false,
+    this.mode = FamilyMode.unchosen,
+    this.setupPromptDismissed = false,
     required this.profile,
     this.newToolsNotice = const [],
   });
@@ -279,6 +290,12 @@ class FamilySettings {
   /// The catalogVersion these settings were last upgraded to (0 = never).
   final int catalogVersion;
   final bool setupDone;
+
+  /// The app's mode. See [FamilyMode]. Never changed by a tool-settings edit.
+  final FamilyMode mode;
+
+  /// The Home card "Using this with children?" was closed once. It is never shown again on its own.
+  final bool setupPromptDismissed;
 
   /// Stored under profiles.default.
   final ProfileSettings profile;
@@ -295,23 +312,31 @@ class FamilySettings {
     ),
   );
 
-  /// Adds every catalog tool missing from [profile]. When [setupDone] the new tool arrives switched off and is
-  /// added to [newToolsNotice]; before setup is done it gets its catalog default (the parent chooses tools in
-  /// setup anyway). Also sets [catalogVersion] to the current one. Returns `this` when nothing changes.
+  /// Adds every catalog tool missing from [profile]. How the new tool is stored depends on [mode]:
+  /// - [FamilyMode.child] with [setupDone]: switched off and added to [newToolsNotice] (the parent sees it once).
+  /// - [FamilyMode.open]: switched on, no notice (open mode has no parental blocks).
+  /// - [FamilyMode.unchosen]: its catalog default, no notice (the same as a fresh device's child setup).
+  /// Also sets [catalogVersion] to the current one. Returns `this` when nothing changes.
   FamilySettings withCatalogUpgrade() {
     final missing = [
       for (final t in catalog)
         if (!profile.tools.containsKey(t.id)) t.id,
     ];
     if (missing.isEmpty && catalogVersion == _currentCatalogVersion) return this;
+    final childMode = mode == FamilyMode.child && setupDone;
+    final openMode = mode == FamilyMode.open;
     final tools = {...profile.tools};
     for (final id in missing) {
-      tools[id] = setupDone ? const ToolSettings(enabled: false) : ToolSettings.catalogDefault(id);
+      tools[id] = childMode
+          ? const ToolSettings(enabled: false)
+          : openMode
+          ? const ToolSettings(enabled: true)
+          : ToolSettings.catalogDefault(id);
     }
     return copyWith(
       catalogVersion: _currentCatalogVersion,
       profile: profile.copyWith(tools: tools),
-      newToolsNotice: setupDone ? [...newToolsNotice, ...missing.where((id) => !newToolsNotice.contains(id))] : null,
+      newToolsNotice: childMode ? [...newToolsNotice, ...missing.where((id) => !newToolsNotice.contains(id))] : null,
     );
   }
 
@@ -324,6 +349,10 @@ class FamilySettings {
   /// Shorthands for the default profile.
   ToolSettings tool(ToolId id) => profile.tool(id);
   bool isEnabled(ToolId id) => profile.tool(id).enabled;
+
+  /// Whether [id] may be used now: every catalog tool in [FamilyMode.open], otherwise the stored choice
+  /// ([isEnabled]). Use this for "is this tool allowed?". [enabledTools] keeps its child-mode meaning.
+  bool effectiveEnabled(ToolId id) => mode == FamilyMode.open || isEnabled(id);
   List<ToolId> get enabledTools => [
     for (final t in catalog)
       if (isEnabled(t.id)) t.id,
@@ -332,12 +361,16 @@ class FamilySettings {
   FamilySettings copyWith({
     int? catalogVersion,
     bool? setupDone,
+    FamilyMode? mode,
+    bool? setupPromptDismissed,
     ProfileSettings? profile,
     List<ToolId>? newToolsNotice,
   }) => FamilySettings(
     schema: schema,
     catalogVersion: catalogVersion ?? this.catalogVersion,
     setupDone: setupDone ?? this.setupDone,
+    mode: mode ?? this.mode,
+    setupPromptDismissed: setupPromptDismissed ?? this.setupPromptDismissed,
     profile: profile ?? this.profile,
     newToolsNotice: newToolsNotice != null ? List.unmodifiable(newToolsNotice) : this.newToolsNotice,
   );
@@ -349,22 +382,30 @@ class FamilySettings {
     'schema': schema,
     'catalogVersion': catalogVersion,
     'setupDone': setupDone,
+    'mode': mode.name,
+    'setupPromptDismissed': setupPromptDismissed,
     'profiles': {defaultProfileKey: profile.toJson()},
     'newToolsNotice': [for (final id in newToolsNotice) toolKey(id)],
   };
 
   /// Lenient: wrong or missing fields fall back to defaults, unknown tools are dropped. Does NOT add missing
   /// catalog tools: call [withCatalogUpgrade] after loading.
+  ///
+  /// A missing or unknown `mode` migrates: `setupDone` true → [FamilyMode.child] (every existing install, which
+  /// had a PIN and setup done), otherwise [FamilyMode.unchosen].
   factory FamilySettings.fromJson(Map<String, Object?> j) {
     final schema = j['schema'];
     final version = j['catalogVersion'];
     final setupDone = j['setupDone'];
     final profiles = j['profiles'];
     final notice = j['newToolsNotice'];
+    final done = setupDone is bool && setupDone;
     return FamilySettings(
       schema: schema is int ? schema : settingsSchema,
       catalogVersion: version is int ? version : 0,
-      setupDone: setupDone is bool ? setupDone : false,
+      setupDone: done,
+      mode: _modeFromJson(j['mode'], setupDone: done),
+      setupPromptDismissed: j['setupPromptDismissed'] == true,
       profile: ProfileSettings.fromJson(profiles is Map ? profiles[defaultProfileKey] : null),
       newToolsNotice: List.unmodifiable(<ToolId>{
         if (notice is List)
@@ -380,16 +421,26 @@ class FamilySettings {
       other.schema == schema &&
       other.catalogVersion == catalogVersion &&
       other.setupDone == setupDone &&
+      other.mode == mode &&
+      other.setupPromptDismissed == setupPromptDismissed &&
       other.profile == profile &&
       listEquals(other.newToolsNotice, newToolsNotice);
 
   @override
-  int get hashCode => Object.hash(schema, catalogVersion, setupDone, profile, Object.hashAll(newToolsNotice));
+  int get hashCode => Object.hash(
+    schema,
+    catalogVersion,
+    setupDone,
+    mode,
+    setupPromptDismissed,
+    profile,
+    Object.hashAll(newToolsNotice),
+  );
 
   @override
   String toString() =>
-      'FamilySettings(schema: $schema, catalogVersion: $catalogVersion, setupDone: $setupDone, profile: $profile, '
-      'newToolsNotice: $newToolsNotice)';
+      'FamilySettings(schema: $schema, catalogVersion: $catalogVersion, setupDone: $setupDone, mode: $mode, '
+      'setupPromptDismissed: $setupPromptDismissed, profile: $profile, newToolsNotice: $newToolsNotice)';
 }
 
 /// The settings store. Implemented by PrefsSettingsStore (package B).
@@ -405,6 +456,14 @@ abstract interface class SettingsStore {
 
   /// Persists [next], emits it on [changes], and appends a settings-change entry to the ChangeLog.
   Future<void> save(FamilySettings next);
+}
+
+/// The stored mode, or the migration for installs from before modes ([FamilySettings.fromJson]).
+FamilyMode _modeFromJson(Object? v, {required bool setupDone}) {
+  for (final m in FamilyMode.values) {
+    if (v == m.name) return m;
+  }
+  return setupDone ? FamilyMode.child : FamilyMode.unchosen;
 }
 
 int? _positiveInt(Object? v) => v is num && v >= 1 && v.toInt() == v ? v.toInt() : null;

@@ -12,6 +12,16 @@ class FakeNativePlayer implements NativePlayer {
   final List<String> calls = [];
   PlayerItem? item;
   double? openedAt;
+
+  /// The state open() reports (default: playing with autoplay, else paused); [openThrows] makes open() throw.
+  AudioPlayerState? openState;
+  Object? openThrows;
+
+  /// When set, open() waits for it (a slow redirect or source) before it reports anything.
+  Completer<void>? openGate;
+
+  /// When set, stop() waits for it before it reports idle (the platform player releasing slowly).
+  Completer<void>? stopGate;
   final _snapshots = StreamController<PlayerSnapshot>.broadcast(sync: true);
   PlayerSnapshot _s = PlayerSnapshot.idle;
 
@@ -34,8 +44,19 @@ class FakeNativePlayer implements NativePlayer {
     this.item = item;
     openedAt = start;
     calls.add('open:${item.uri}');
+    final gate = openGate;
+    if (gate != null) {
+      await gate.future;
+      calls.add('opened');
+    }
+    final e = openThrows;
+    if (e != null) throw e;
     emit(
-      PlayerSnapshot(state: autoplay ? AudioPlayerState.playing : AudioPlayerState.paused, position: start, rate: rate),
+      PlayerSnapshot(
+        state: openState ?? (autoplay ? AudioPlayerState.playing : AudioPlayerState.paused),
+        position: start,
+        rate: rate,
+      ),
     );
   }
 
@@ -67,6 +88,11 @@ class FakeNativePlayer implements NativePlayer {
   Future<void> stop() async {
     calls.add('stop');
     item = null;
+    final gate = stopGate;
+    if (gate != null) {
+      await gate.future;
+      calls.add('stopped');
+    }
     emit(PlayerSnapshot.idle);
   }
 }
