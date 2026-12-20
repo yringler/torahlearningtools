@@ -30,6 +30,12 @@ abstract final class LogKind {
 
   /// "Parent: add 15 minutes" (written by the shell after ParentGate and TimeEngine.addBonus).
   static const timeAdded = 'time_added';
+
+  /// Parental controls switched on (setup finished). Text: "Parental controls turned on".
+  static const parentalOn = 'parental_on';
+
+  /// Parental controls switched off (behind the PIN). Text: "Parental controls turned off".
+  static const parentalOff = 'parental_off';
 }
 
 @immutable

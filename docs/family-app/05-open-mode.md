@@ -390,7 +390,9 @@ class FamilySettings {
 //   mode missing and setupDone == false  → unchosen
 // withCatalogUpgrade():
 //   mode == child && setupDone  → as today: new tools arrive off, listed in newToolsNotice
-//   otherwise (open, unchosen)  → new tools arrive ON (open mode has no parental blocks); no notice
+//   mode == open                → new tools arrive ON (open mode has no parental blocks); no notice
+//   mode == unchosen            → new tools get their catalog default; no notice (step 0 decision: a fresh device's
+//                                 stored choices are the catalog defaults, §3.3, and open mode ignores them anyway)
 // Helper:
 //   FamilySettings.effectiveEnabled(ToolId) → mode == open ? true : enabled
 ```
@@ -400,6 +402,42 @@ class FamilySettings {
 static const parentalOn  = 'parental_on';   // "Parental controls turned on"
 static const parentalOff = 'parental_off';  // "Parental controls turned off"
 ```
+
+**Implemented in step 0** (`lib/core/settings.dart`, `lib/core/change_log.dart`; tests in `test/core/family_mode_test.dart`):
+
+```dart
+enum FamilyMode { unchosen, open, child }          // JSON value = enum name
+
+class FamilySettings {
+  const FamilySettings({..., this.mode = FamilyMode.unchosen, this.setupPromptDismissed = false, ...});
+  final FamilyMode mode;
+  final bool setupPromptDismissed;
+  FamilySettings copyWith({int? catalogVersion, bool? setupDone, FamilyMode? mode,
+      bool? setupPromptDismissed, ProfileSettings? profile, List<ToolId>? newToolsNotice});
+  bool effectiveEnabled(ToolId id);                // mode == open || isEnabled(id)
+  // fromJson: "mode" wins when it is a FamilyMode name; otherwise setupDone → child, else unchosen.
+  // toJson adds "mode" and "setupPromptDismissed". enabledTools, isEnabled, tool() are unchanged.
+}
+
+abstract final class LogKind {                     // added to the existing constants
+  static const parentalOn = 'parental_on';         // "Parental controls turned on"
+  static const parentalOff = 'parental_off';       // "Parental controls turned off"
+}
+```
+
+Notes for packages 1 and 2 (step 0 decisions where §6 was open):
+
+- **Nothing sets `mode` for you.** `FamilySettings.copyWith(setupDone: true)` leaves the mode as it was. Setup (B, `setup_flow.dart`
+  step 5) must save `mode: FamilyMode.child` with `setupDone: true`; "Not now" (A) saves `mode: FamilyMode.open`; Turn off (B)
+  saves `mode: FamilyMode.open` and keeps the PIN, email and tool settings.
+- **Routing (A, `shell/app.dart`).** The current gate `!setupDone || !pinSet → setup` must become mode-based: `unchosen`
+  → Screen A (and a child setup resumes if a PIN is stored with `setupDone` false); `open` → Home without a PIN check; `child`
+  → as today.
+- **Gating (A).** Use `settings.effectiveEnabled(id)` for "is this tool allowed?". Use `settings.mode == FamilyMode.child`
+  for "are limits in force?" (time engine, the parent summary, tile labels).
+- **Settings log.** `PrefsSettingsStore.save` writes a generic `settings` entry from a diff. A mode change is not in that
+  diff yet, so B writes `parental_on` / `parental_off` explicitly (and must avoid a second generic line for the same save).
+- **Dismissal (A).** The Home card's X saves `setupPromptDismissed: true`.
 
 Read-side rules every package follows:
 
@@ -559,15 +597,17 @@ Merge order: step 0, then 2, then 1, then 3 (so the shell compiles against finis
 
 ## 12. Open questions for the owner (with recommended defaults)
 
-1. **Open-mode tool set.** Recommended: all eight tools on, including Story Library and the shiurim tools, with no hiding
+1. **DECIDED: all eight tools on in open mode, no hiding.** Recommended: all eight tools on, including Story Library and the shiurim tools, with no hiding
    in open mode (hiding is child mode only). Alternative: keep Story Library and the shiurim tools off in open mode and
    let adults switch them on from the Parents page.
-2. **Keep or wipe the PIN and email when turning controls off.** Recommended: keep both (dormant, §4.4). Alternative: wipe the
+2. **DECIDED: keep the PIN and email dormant when turning controls off.** Recommended: keep both (dormant, §4.4). Alternative: wipe the
    PIN; the parent chooses a new one next time.
-3. **Support address and the About line.** Needed for "Contact us" and the About intro. Recommended: a support address on
+3. **DECIDED: "Contact us" is admin@torahlearningtools.com** (the About row opens a `mailto:`, gated as in §5.3). Recommended: a support address on
    `torahlearningtools.com` (for example, a mailbox you already have). Until then the row is hidden.
-4. **Links out in open mode: math question as the gate.** Recommended: yes (§2.4), with the PIN kept for child mode. Check
+4. **DECIDED: links out in open mode use the adult check (math question) as the gate.** Recommended: yes (§2.4), with the PIN kept for child mode. Check
    it against the current Apple and Play text before submission (§8.2). Fallback: a one-time PIN prompt, if review asks.
+
+5. **DECIDED: positioning stays Kids category / Families policy** (no change to the store category; §8).
 
 Not asked, decided here: open mode does not count time (§2.5); the Home card appears once and never again on its own (§1.3);
 switching off needs the PIN again (§4.3).
