@@ -233,9 +233,6 @@ void main() {
     final stop = audio.handle(_tool, const AudioControl(session: 'p1', action: 'stop'));
     final next = audio.handle(_tool, _load('p1', '2'));
     await Future<void>.delayed(Duration.zero);
-    // The page has been told idle for the old recording before anything of the new one.
-    expect(page.lastPlayer, containsPair('state', 'idle'));
-    expect(page.lastPlayer, containsPair('id', '1'));
     expect(player.calls.last, 'stop');
     player.stopGate!.complete();
     player.stopGate = null;
@@ -248,8 +245,15 @@ void main() {
     expect(page.lastPlayer, containsPair('id', '2'));
     expect(page.lastPlayer, containsPair('state', 'playing'));
     expect(audio.owner?.track.id, '2');
-    final after = page.of('audio.player').skipWhile((m) => m['id'] != '2');
-    expect(after.where((m) => m['state'] == 'idle'), isEmpty);
+    // The page asked for the stop itself: no "idle" comes back (it would read as a pause of the next story).
+    expect(page.of('audio.player').where((m) => m['state'] == 'idle'), isEmpty);
+  });
+
+  test('a stop by the app (time is up, the tool closed) tells the page idle', () async {
+    await audio.handle(_tool, _load('p1', '1'));
+    await audio.stopFor(_tool);
+    expect(page.lastPlayer, containsPair('state', 'idle'));
+    expect(page.lastPlayer, containsPair('session', 'p1'));
   });
 
   test('a load that starts in time is not timed out', () async {

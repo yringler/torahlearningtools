@@ -138,7 +138,9 @@ class AudioController {
           case 'rate':
             await player.setRate(value ?? 1);
           case 'stop':
-            await _stop();
+            // The page's own stop (a new source, a replay): it knows. An "idle" back would reach it after its next
+            // load and read as a pause of the new recording (Bedtime then froze its sleep timer).
+            await _stop(tell: false);
         }
       case AudioDownloadRequest(:final track):
         if (!settings.current.audio(tool).downloads) return;
@@ -292,13 +294,14 @@ class AudioController {
     if (!_changes.isClosed) _changes.add(null);
   }
 
-  Future<void> _stop() async {
+  /// Stops and releases the player; with [tell], the owning page is told "idle".
+  Future<void> _stop({bool tell = true}) async {
     _loadTimer?.cancel();
     final o = _owner;
     _owner = null;
     // Told before the player is released: a load for the same session may follow at once, and its state must come
     // after this "idle".
-    if (o != null) _send(o.tool, _idlePayload(o.session, o.track.id));
+    if (o != null && tell) _send(o.tool, _idlePayload(o.session, o.track.id));
     _changes.add(null);
     await _release();
   }
