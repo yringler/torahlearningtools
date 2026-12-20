@@ -18,15 +18,18 @@
   },
   // Workers Analytics Engine keeps 90 days. Counterscale can also roll data up daily into R2 for longer
   // history; that is off here (no R2 bucket, no cron, CF_STORAGE_ENABLED "false") to keep the setup small.
-  "analytics_engine_datasets": [{ "binding": "WEB_COUNTER_AE", "dataset": "metricsDataset" }],
+  // Its own dataset: the account also runs a separate Counterscale (stats.emunas.com) on Counterscale's default
+  // dataset "metricsDataset", and a shared dataset would show both sets of sites in both dashboards.
+  "analytics_engine_datasets": [{ "binding": "WEB_COUNTER_AE", "dataset": "torahlearningtools_stats" }],
   "vars": {
     "CF_AUTH_ENABLED": "false",
-    "CF_STORAGE_ENABLED": "false"
+    "CF_STORAGE_ENABLED": "false",
+    // The account whose Analytics Engine the dashboard queries. An ID, not a credential.
+    "CF_ACCOUNT_ID": "e322efb12ac128e7a8205351af2aea08"
   },
-  // Set at deploy by .github/workflows/stats.yml, never committed:
-  //   CF_ACCOUNT_ID (var, from the CLOUDFLARE_ACCOUNT_ID secret) and
-  //   CF_BEARER_TOKEN (secret, from COUNTERSCALE_API_TOKEN: a token with Account → Account Analytics → Read,
-  //   which the dashboard uses to query Analytics Engine).
+  // Set at deploy by .github/workflows/stats.yml, never committed: the secret CF_BEARER_TOKEN, from
+  // COUNTERSCALE_API_TOKEN (a token with Account → Account Analytics → Read, which the dashboard uses to
+  // query Analytics Engine).
   "routes": [{ "pattern": "stats.torahlearningtools.com", "custom_domain": true }],
   "workers_dev": false,
   "observability": { "enabled": true }
