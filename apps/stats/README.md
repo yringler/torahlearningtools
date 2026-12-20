@@ -63,7 +63,8 @@ Do 1–3 before the first deploy, so the dashboard is never public.
    `cache`. Policy: action **Bypass**, include **Everyone**. Access applies the most specific path, so only
    these three stay public. Without this step the sites' page views are blocked at the Access login.
 4. **Deploy.** Merge to `main`, or run the `stats` workflow by hand. It creates the `counterscale` Worker,
-   the custom domain and DNS record, and the Analytics Engine dataset `metricsDataset` on first write.
+   the custom domain and DNS record, and the Analytics Engine dataset `torahlearningtools_stats` on first write. (Not Counterscale's default
+   `metricsDataset`: stats.emunas.com, another Counterscale on this account, uses that one.)
 
 Check: https://stats.torahlearningtools.com asks you to log in through Access;
 https://stats.torahlearningtools.com/tracker.js loads without a login. The sites start reporting once their
@@ -75,4 +76,4 @@ Counterscale's own password is off (`CF_AUTH_ENABLED` "false"): Access is the on
 
 Bump `@counterscale/server` in `package.json`, `npm install`, `npm run check`. Compare the package's
 `wrangler.json` with `wrangler.jsonc` (bindings, `compatibility_date`, flags) and carry over changes; keep
-`name`, `routes` and the dataset name.
+`name`, `routes` and the dataset name (`torahlearningtools_stats`).
