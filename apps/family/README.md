@@ -1,9 +1,14 @@
 # Torah Learning Tools: the family app
 
 Flutter app (iOS and Android, `com.torahlearningtools.family`, shown as "Torah Learning Tools") that wraps the Torah
-Learning Tools web apps in a native launcher with a parent PIN, a parent area and per-tool time limits. Design and
-plan: `docs/family-app/` at the repo root (start with `03-plan.md`). The in-repo plugin is
-`packages/tlt_webview_bridge`.
+Learning Tools web apps in a native launcher. Design and plan: `docs/family-app/` at the repo root (start with
+`03-plan.md`; the open-mode design is `05-open-mode.md`). The in-repo plugin is `packages/tlt_webview_bridge`.
+
+Two modes, stored as `FamilySettings.mode`:
+- **Open** (the default after the first-launch choice "Not now"): every tool is on, with no PIN and no time limits.
+  Links out still need a grown-up's answer (an adult question). A card on Home offers parental controls once.
+- **Child** (parental controls): a parent PIN, a parent area, per-tool choices and daily time limits. Links out need
+  the PIN. Turning it off in the parent area keeps the PIN, the email and the tool choices saved.
 
 The package name and bundle id are permanent once the app is in a store. Never change them.
 
