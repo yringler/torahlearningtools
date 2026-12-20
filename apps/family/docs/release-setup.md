@@ -10,8 +10,9 @@ The package name and bundle id are **permanent** once the app is in a store. Nev
 
 | Where | What | Status |
 | --- | --- | --- |
-| Play Console | A new app, "Torah Learning Tools", package `com.torahlearningtools.family` | to do |
-| Play Console | Give the existing service account access to the new app | to do |
+| Play Console | A new app, "Torah Learning Tools", package `com.torahlearningtools.family` | done |
+| Play Console | Give the service account access to the new app | done |
+| Play Console | First build (versionCode 1, versionName 1.0.0) uploaded as an internal **draft** | done (from a local machine) |
 | Apple Developer Program | Membership (organization or individual) for the publisher name you want in the store | to do if not already a member |
 | Apple Developer → Identifiers | App ID `com.torahlearningtools.family`, no extra capabilities | to do |
 | Apple Developer → Certificates | An **Apple Distribution** certificate, exported as `.p12` | to do |
@@ -43,17 +44,18 @@ The workflow checks for missing secrets before it builds and names any that are 
 
 ## A. Google Play
 
-1. **Create the app.** Play Console → **Create app**: name "Torah Learning Tools", app, free. Package names are set
-   by the first upload, which must be `com.torahlearningtools.family`.
-2. **Service account access.** Play Console → **Users and permissions** → the existing
-   `…@….iam.gserviceaccount.com` user → **App permissions** → add the new app with **Release apps to testing
-   tracks** (and **Release to production…** for public releases).
-3. **First build.** Run the workflow with platform `android`, track `internal`, status **`draft`** (the default),
-   upload ticked. Until the app's first release is published in the console, Play accepts only drafts. Then in
-   Play Console → **Test and release → Testing → Internal testing**, accept **Play App Signing** if asked and
-   **Roll out** the draft. From then on use status `completed`.
-   - If the API refuses the very first upload, untick **upload**, download the `.aab` artifact, and upload it by hand
-     in Internal testing (`docs/android-play-setup.md` §4).
+Status: the app exists, the service account has access to it, and versionCode 1 (versionName 1.0.0) was uploaded
+from a local machine as an **internal draft**. What is left is below.
+
+1. **Roll out the internal draft.** Play Console → **Test and release → Testing → Internal testing**. Open the
+   draft (versionCode 1) and **Roll out**. Accept **Play App Signing** if asked. Until a release has been rolled out
+   in the console, Play accepts only `draft` releases from the workflow.
+2. **Testers.** Internal testing → **Testers**: the email list, then the opt-in link for the kids' accounts (see
+   `docs/android-play-setup.md` §7, which covers the same steps for the Android apps).
+3. **Next builds.** GitHub → **Actions → "family: test, and build for Google Play and TestFlight" → Run workflow**,
+   branch `main`, platform `android`, track `internal`, upload ticked. Set status to **`completed`** once step 1 is
+   done. Keep `draft` until then. The job takes versionCode from the run number. Each run's number is higher than
+   every earlier run of this workflow, so the next upload is well above vc1 with no manual bump.
 4. **App content forms**: the answers are in `store-answers.md` (target audience 6–8 with the Families policy, Data
    safety, content rating, app access).
 5. **Store listing**: text in `apps/family/metadata/android/en-US/`. Push it with `gplay` as in
@@ -61,7 +63,12 @@ The workflow checks for missing secrets before it builds and names any that are 
    com.torahlearningtools.family`. Screenshots should show the native parts first (Home, the parent area, a time
    limit, the time's-up screen); see `store-answers.md`.
 
-versionCode is the workflow run number; versionName is `version` in `pubspec.yaml`. Bump `version` (and
+Use the service account that `PLAY_SERVICE_ACCOUNT_JSON` holds. It must have **Release apps to testing tracks**
+on this app, and **Release to production…** before any production track release. Check this in Play Console →
+**Users and permissions** if an upload is refused with a permission error.
+
+versionCode is the workflow run number (run numbers only go up, so the Play versionCode always does too);
+versionName is `version` in `pubspec.yaml`. Bump `version` (and
 `appVersion` in `lib/config.dart`, which mirrors it) before a release that users should see as new.
 
 ## B. Apple

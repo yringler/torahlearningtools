@@ -79,6 +79,7 @@ the time's-up screen, then the tools. iPhone 6.9" and iPad 13" sizes are require
 | Content rating (IARC) | Category "Reference, News, or Educational". No to violence, sexuality, language, controlled substances, gambling, user interaction/sharing, location sharing, purchases. Expected: Everyone / PEGI 3. |
 | News app, government, financial, health | No |
 | Category | Education; contact email `admin@torahlearningtools.com`; website `https://torahlearningtools.com` |
+| Foreground service permissions | **Media playback** (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, from audio_service): "Plays recorded shiurim in the Chassidus shiurim tools while the screen is off or the user switches apps; the user starts and stops playback, with media controls in the notification." Play asks for a short video (a YouTube or Drive link) showing playback continuing with the screen off. |
 
 ### Data safety
 

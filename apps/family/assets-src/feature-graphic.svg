@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+  <rect width="1024" height="500" fill="#fbf6ec"/>
+  <rect x="0" y="0" width="1024" height="10" fill="#9a4f16"/>
+  <svg x="84" y="125" width="250" height="250" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" rx="230" fill="#9a4f16"/>
+    <g transform="translate(512 512) scale(1.18) translate(-512 -512)">
+      <polygon points="512,242 530.2,290.9 582.4,293.1 541.5,325.6 555.5,375.9 512,347 468.5,375.9 482.5,325.6 441.6,293.1 493.8,290.9" fill="#f4c56a"/>
+      <path d="M512,430 C450,390 360,385 280,400 L280,640 C360,625 450,630 512,670 Z" fill="#fff7e8"/>
+      <path d="M512,430 C574,390 664,385 744,400 L744,640 C664,625 574,630 512,670 Z" fill="#f3dfbd"/>
+      <g stroke="#d8b483" stroke-width="12" stroke-linecap="round">
+        <path d="M320,470 H460 M320,512 H460 M320,554 H440 M320,596 H460"/>
+        <path d="M564,470 H704 M564,512 H704 M584,554 H704 M564,596 H704"/>
+      </g>
+      <path d="M512,430 V670" stroke="#c98a3e" stroke-width="10"/>
+    </g>
+  </svg>
+  <text x="380" y="235" font-family="Georgia, 'Times New Roman', serif" font-size="66" font-weight="bold" fill="#2a211a" textLength="600" lengthAdjust="spacingAndGlyphs">Torah Learning Tools</text>
+  <rect x="382" y="262" width="120" height="6" rx="3" fill="#f4c56a"/>
+  <text x="380" y="318" font-family="Georgia, 'Times New Roman', serif" font-size="34" fill="#5e5146" textLength="600" lengthAdjust="spacingAndGlyphs">Torah learning for kids, with parent controls</text>
+</svg>

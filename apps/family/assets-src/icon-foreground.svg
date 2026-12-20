@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Adaptive-icon foreground. Transparent background; all art sits inside the central
+       66/108 safe zone (radius ~313 px on this 1024 canvas). Background colour: #9a4f16. -->
+  <polygon points="512,242 530.2,290.9 582.4,293.1 541.5,325.6 555.5,375.9 512,347 468.5,375.9 482.5,325.6 441.6,293.1 493.8,290.9" fill="#f4c56a"/>
+  <path d="M512,430 C450,390 360,385 280,400 L280,640 C360,625 450,630 512,670 Z" fill="#fff7e8"/>
+  <path d="M512,430 C574,390 664,385 744,400 L744,640 C664,625 574,630 512,670 Z" fill="#f3dfbd"/>
+  <g stroke="#d8b483" stroke-width="12" stroke-linecap="round">
+    <path d="M320,470 H460 M320,512 H460 M320,554 H440 M320,596 H460"/>
+    <path d="M564,470 H704 M564,512 H704 M584,554 H704 M564,596 H704"/>
+  </g>
+  <path d="M512,430 V670" stroke="#c98a3e" stroke-width="10"/>
+</svg>
