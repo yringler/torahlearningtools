@@ -36,7 +36,7 @@ class TurnOffParentalControlsPage extends StatelessWidget {
           const SizedBox(height: 8),
           const Text('• all tools, with no time limits'),
           const Text('• the Parents button opens About and the set-up page, not the PIN'),
-          const Text('• links out still need a quick question'),
+          const Text('• links out are shown to copy, never opened'),
           const SizedBox(height: 12),
           const Text(
             'Your PIN, parent email and tool choices stay saved here, so you can turn controls back on without setting '

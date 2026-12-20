@@ -148,6 +148,9 @@ void main() {
       await _showArea(tester, h);
       await _openTurnOff(tester);
       expect(find.text('Turn off parental controls?'), findsOneWidget);
+      // Links out have no gate in either mode (05-open-mode.md §5): the page must not promise one.
+      expect(find.text('• links out are shown to copy, never opened'), findsOneWidget);
+      expect(find.textContaining('quick question'), findsNothing);
       // Cancel is the initial focus.
       expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('turn-off-cancel'))).autofocus, isTrue);
       await tapVisible(tester, find.byKey(const ValueKey('turn-off-confirm')));
