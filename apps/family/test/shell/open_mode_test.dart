@@ -412,7 +412,6 @@ ShellDeps _depsWithSetup(Harness h, _SetupProbe probe) {
   return ShellDeps(
     toolHost: d.toolHost,
     everLoaded: d.everLoaded,
-    openExternal: d.openExternal,
     keepScreenOn: d.keepScreenOn,
     adultGate: d.adultGate,
     openParentsBuilder: d.openParentsBuilder,
