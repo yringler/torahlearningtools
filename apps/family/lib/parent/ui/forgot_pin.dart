@@ -13,9 +13,12 @@ import 'pin_screens.dart';
 
 /// Pops true once a new PIN is stored (the parent is then treated as unlocked), false or null otherwise.
 class ForgotPinScreen extends StatefulWidget {
-  const ForgotPinScreen({super.key, required this.auth, this.resumeGrant});
+  const ForgotPinScreen({super.key, required this.auth, this.resumeGrant, this.resumeCode});
 
   final ParentAuth auth;
+
+  /// A code emailed before the app was closed: go straight to typing it.
+  final PendingCode? resumeCode;
 
   /// A grant from before the app was killed: go straight to choosing the new PIN.
   final RecoveryGrant? resumeGrant;
@@ -41,6 +44,9 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
     if (widget.resumeGrant != null) {
       _grant = widget.resumeGrant;
       _stage = _Stage.newPin;
+    } else if (widget.resumeCode != null) {
+      _stage = _Stage.code;
+      _info = 'We emailed a 6-digit code to ${widget.resumeCode!.sentTo}. Type the newest one here.';
     } else {
       unawaited(_load());
     }
@@ -72,7 +78,9 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
       if (!mounted) return;
       setState(() {
         _stage = _Stage.code;
-        _info = 'We emailed a 6-digit code to ${sent.sentTo}. It works for ${sent.expiresIn.inMinutes} minutes.';
+        _info =
+            'We emailed a 6-digit code to ${sent.sentTo}. It works for ${sent.expiresIn.inMinutes} minutes. '
+            'It’s fine to leave the app to read it: this screen will be here when you come back.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -175,6 +183,7 @@ class _ForgotPinScreenState extends State<ForgotPinScreen> {
               key: const ValueKey('forgot-code'),
               controller: _code,
               keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.oneTimeCode],
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
               decoration: const InputDecoration(labelText: '6-digit code', border: OutlineInputBorder()),
               style: const TextStyle(fontSize: 24, letterSpacing: 6),

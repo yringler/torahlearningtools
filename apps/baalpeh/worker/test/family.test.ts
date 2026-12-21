@@ -293,7 +293,7 @@ describe("recover", () => {
     expect(await r1.json<FamilyCodeSentResponse>()).toEqual({ ok: true, sentTo: "f•••@example.com", expiresInSec: 900 });
     const m = lastMail(d.email);
     const code = codeOf(m);
-    expect(m.subject).toBe(`${code} resets the parent PIN on Kids iPad`);
+    expect(m.subject).toBe(`${code} is your code to reset the parent PIN on Kids iPad`);
     expect(m.text).toContain("Someone tapped Forgot PIN");
     expect(m.text).toContain("(America/New_York)");
 

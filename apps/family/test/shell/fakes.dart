@@ -121,6 +121,15 @@ class FakeParentAuth implements ParentAuth {
   Stream<ParentAuthEvent> get events => const Stream.empty();
 
   @override
+  Future<PendingCode?> pendingEmailLink() async => null;
+
+  @override
+  Future<PendingCode?> pendingRecoveryCode() async => null;
+
+  @override
+  Future<RecoveryGrant?> pendingRecoveryGrant() async => null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError('FakeParentAuth: ${invocation.memberName}');
 }
 
