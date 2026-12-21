@@ -55,14 +55,16 @@ class _PinCheckViewState extends State<PinCheckView> {
     super.dispose();
   }
 
-  /// 04 §5.4: if the app was killed after the code was confirmed, go straight to choosing the new PIN.
+  /// 04 §5.4: if the app was killed after the code was confirmed, go straight to choosing the new PIN; if it was
+  /// killed while the parent read the code email, go straight to typing the code.
   Future<void> _resumeRecovery() async {
     if (!widget.showForgot) return;
     final grant = await widget.auth.pendingRecoveryGrant();
-    if (grant == null || !mounted) return;
+    final code = grant == null ? await widget.auth.pendingRecoveryCode() : null;
+    if ((grant == null && code == null) || !mounted) return;
     final ok = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => ForgotPinScreen(auth: widget.auth, resumeGrant: grant),
+        builder: (_) => ForgotPinScreen(auth: widget.auth, resumeGrant: grant, resumeCode: code),
       ),
     );
     if (ok == true && mounted) widget.onUnlocked();

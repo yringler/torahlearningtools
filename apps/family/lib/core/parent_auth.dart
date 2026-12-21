@@ -85,6 +85,16 @@ class CodeSent {
   final Duration expiresIn;
 }
 
+/// An emailed code that is still waiting to be typed. Kept in storage so the code step comes back after the parent
+/// left the app to read the email and the system closed it.
+class PendingCode {
+  const PendingCode({required this.sentTo, required this.expiresAt});
+
+  /// Masked address.
+  final String sentTo;
+  final DateTime expiresAt;
+}
+
 /// Opaque to callers; valid 15 min.
 class RecoveryGrant {
   const RecoveryGrant({required this.grantedAt});
@@ -117,6 +127,13 @@ abstract class ParentAuth {
   Future<CodeSent> startEmailVerification(String email, {String? deviceLabel});
   Future<LinkedEmail> confirmEmailCode(String code);
 
+  /// The link started by startEmailVerification while its code can still be typed (survives an app restart);
+  /// null once confirmed, cancelled, refused as expired, or past its expiry.
+  Future<PendingCode?> pendingEmailLink();
+
+  /// Forgets the pending link (the parent wants another address or a new code).
+  Future<void> cancelEmailVerification();
+
   /// Works offline (pending server delete).
   Future<void> unlinkEmail({required String currentPin});
   Future<void> setRecoveryAllowed(bool allowed, {required String currentPin});
@@ -125,6 +142,9 @@ abstract class ParentAuth {
   Future<bool> canRecoverByEmail();
   Future<CodeSent> startRecovery();
   Future<RecoveryGrant> confirmRecoveryCode(String code);
+
+  /// Resume after the app was killed: a code was asked for and confirmRecoveryCode would still take one.
+  Future<PendingCode?> pendingRecoveryCode();
 
   /// Resume after the app was killed.
   Future<RecoveryGrant?> pendingRecoveryGrant();

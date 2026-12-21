@@ -21,6 +21,9 @@ import 'ui/pin_screens.dart';
 /// If a PIN already exists (the app was closed in the middle of setup, or parental controls were turned off before),
 /// the PIN step asks for that PIN instead of choosing one, so nobody can finish someone else's setup. The email step is
 /// skipped when the email features are off, when an email is already linked, or when our server can't be reached.
+///
+/// If a link code was emailed and not yet typed (the parent left the app to read it and the system closed the app),
+/// the flow skips the adult check, asks for the PIN, and goes straight back to typing the code.
 class SetupFlow extends StatefulWidget {
   const SetupFlow({super.key, required this.services, required this.onDone, this.random});
 
@@ -39,6 +42,9 @@ enum _Step { adult, pin, checkingNetwork, email, tools }
 class _SetupFlowState extends State<SetupFlow> {
   _Step _step = _Step.adult;
   bool? _pinAlreadySet;
+
+  /// A link code is waiting to be typed: after the PIN, go straight to the email step.
+  bool _resumeEmail = false;
   late Map<ToolId, bool> _enabled;
   bool _saving = false;
 
@@ -47,14 +53,32 @@ class _SetupFlowState extends State<SetupFlow> {
     super.initState();
     final s = widget.services.settings.current;
     _enabled = {for (final t in catalog) t.id: s.isEnabled(t.id)};
-    unawaited(
-      widget.services.auth.isPinSet().then((v) {
-        if (mounted) setState(() => _pinAlreadySet = v);
-      }),
-    );
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final auth = widget.services.auth;
+    final pinSet = await auth.isPinSet();
+    // A pending code only exists after this device's PIN was entered, so the adult check adds nothing; the PIN is
+    // still asked, because the parent area's rule is that leaving the app locks it.
+    final pending = pinSet && auth.emailFeaturesEnabled && await auth.linkedEmail() == null
+        ? await auth.pendingEmailLink()
+        : null;
+    if (!mounted) return;
+    setState(() {
+      _pinAlreadySet = pinSet;
+      if (pending != null && _step == _Step.adult) {
+        _resumeEmail = true;
+        _step = _Step.pin;
+      }
+    });
   }
 
   Future<void> _afterPin() async {
+    if (_resumeEmail) {
+      setState(() => _step = _Step.email);
+      return;
+    }
     final auth = widget.services.auth;
     if (!auth.emailFeaturesEnabled || await auth.linkedEmail() != null) {
       if (mounted) setState(() => _step = _Step.tools);
@@ -93,7 +117,7 @@ class _SetupFlowState extends State<SetupFlow> {
         true => PinCheckView(
           auth: widget.services.auth,
           title: 'Enter your parent PIN',
-          reason: 'Your PIN is still saved on this device.',
+          reason: _resumeEmail ? 'Then type the code we emailed you.' : 'Your PIN is still saved on this device.',
           onUnlocked: _afterPin,
         ),
         false => NewPinFlow(

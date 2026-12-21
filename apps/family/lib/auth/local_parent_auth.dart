@@ -22,9 +22,10 @@ abstract final class SecureKeys {
   static const link = 'family.link';
   static const pendingUnlink = 'family.pendingUnlink';
   static const recoveryGrant = 'family.recoveryGrant';
+  static const pendingLink = 'family.pendingLink';
   static const installId = 'installId';
 
-  static const all = [pin, throttle, link, pendingUnlink, recoveryGrant, installId];
+  static const all = [pin, throttle, link, pendingUnlink, recoveryGrant, pendingLink, installId];
 }
 
 /// shared_preferences flag "this install has run" (an uninstall clears it; the iOS Keychain survives).
@@ -129,9 +130,6 @@ class LocalParentAuth implements ParentAuth {
 
   @override
   Stream<ParentAuthEvent> get events => _events.stream;
-
-  /// The address and label of a link in progress (startEmailVerification → confirmEmailCode).
-  ({String email, String label})? _pendingLink;
 
   /// The pin_guessing notice that is being sent, if any (tests await it).
   @visibleForTesting
@@ -323,16 +321,60 @@ class LocalParentAuth implements ParentAuth {
     final e = email.trim();
     final label = _cleanLabel(deviceLabel) ?? defaultDeviceLabel(platform);
     final sent = await api.linkStart(email: e, installId: installId, platform: platform, label: label);
-    _pendingLink = (email: e, label: label);
+    // Kept in secure storage, not memory: the parent leaves the app to read the email, and the system may close it.
+    final nowMs = _nowMs;
+    await _serial(
+      () => _writeJson(
+        SecureKeys.pendingLink,
+        _PendingLink(
+          email: e,
+          label: label,
+          sentTo: sent.sentTo,
+          startedAt: nowMs,
+          expiresAt: nowMs + sent.expiresIn.inMilliseconds,
+        ).toJson(),
+      ),
+    );
     return sent;
   }
 
+  /// The stored link in progress while its code is still good; deletes a stale one. Callers hold the lock.
+  Future<_PendingLink?> _validPendingLink() async {
+    final raw = await _readJson(SecureKeys.pendingLink);
+    if (raw == null) return null;
+    final p = _PendingLink.fromJson(raw);
+    final nowMs = _nowMs;
+    // A clock set back before the start counts as stale, like the recovery grant.
+    if (p != null && nowMs >= p.startedAt && nowMs <= p.expiresAt) return p;
+    await _safeDelete(secure, SecureKeys.pendingLink);
+    return null;
+  }
+
+  @override
+  Future<PendingCode?> pendingEmailLink() => _serial(() async {
+    if (!emailFeaturesEnabled) return null;
+    final p = await _validPendingLink();
+    return p == null
+        ? null
+        : PendingCode(sentTo: p.sentTo, expiresAt: DateTime.fromMillisecondsSinceEpoch(p.expiresAt));
+  });
+
+  @override
+  Future<void> cancelEmailVerification() => _serial(() => _safeDelete(secure, SecureKeys.pendingLink));
+
   @override
   Future<LinkedEmail> confirmEmailCode(String code) => _serial(() async {
-    final pending = _pendingLink;
+    final pending = await _validPendingLink();
     if (pending == null) throw const CodeExpired();
     if (!emailFeaturesEnabled) throw const Unavailable();
-    final r = await api.linkConfirm(email: pending.email, installId: installId, code: code.trim());
+    final ({String deviceId, String token}) r;
+    try {
+      r = await api.linkConfirm(email: pending.email, installId: installId, code: code.trim());
+    } on CodeExpired {
+      // Superseded or too many tries: this code is dead, so don't bring its screen back.
+      await _safeDelete(secure, SecureKeys.pendingLink);
+      rethrow;
+    }
     final old = await _link();
     final link = _Link(
       deviceId: r.deviceId,
@@ -343,7 +385,7 @@ class LocalParentAuth implements ParentAuth {
       recoveryAllowed: old?.recoveryAllowed ?? true,
     );
     await _saveLink(link);
-    _pendingLink = null;
+    await _safeDelete(secure, SecureKeys.pendingLink);
     _emit(EmailLinked(_now, masked: link.masked));
     return link.toLinkedEmail();
   });
@@ -454,6 +496,21 @@ class LocalParentAuth implements ParentAuth {
   });
 
   @override
+  Future<PendingCode?> pendingRecoveryCode() => _serial(() async {
+    final link = await _link();
+    if (!emailFeaturesEnabled || link == null || !link.recoveryAllowed) return null;
+    final started = link.recoveryStartedAt;
+    final nowMs = _nowMs;
+    if (started == null || nowMs < started || nowMs - started > recoveryWindow.inMilliseconds) return null;
+    // Only one recovery code is waiting at a time: a grant means it was already used.
+    if (await _validGrantMs() != null) return null;
+    return PendingCode(
+      sentTo: link.masked,
+      expiresAt: DateTime.fromMillisecondsSinceEpoch(started + recoveryWindow.inMilliseconds),
+    );
+  });
+
+  @override
   Future<RecoveryGrant?> pendingRecoveryGrant() => _serial(() async {
     final at = await _validGrantMs();
     return at == null ? null : RecoveryGrant(grantedAt: DateTime.fromMillisecondsSinceEpoch(at));
@@ -500,6 +557,48 @@ class LocalParentAuth implements ParentAuth {
   /// Closes the event stream (tests).
   @visibleForTesting
   Future<void> close() => _events.close();
+}
+
+/// The `family.pendingLink` record: a link code that was emailed and not yet typed (04 §5.5). The full address is
+/// needed for /link/confirm; secure storage already holds it in `family.link` once linked.
+class _PendingLink {
+  const _PendingLink({
+    required this.email,
+    required this.label,
+    required this.sentTo,
+    required this.startedAt,
+    required this.expiresAt,
+  });
+
+  final String email;
+  final String label;
+  final String sentTo;
+  final int startedAt;
+  final int expiresAt;
+
+  Map<String, Object?> toJson() => {
+    'email': email,
+    'label': label,
+    'sentTo': sentTo,
+    'startedAt': startedAt,
+    'expiresAt': expiresAt,
+  };
+
+  static _PendingLink? fromJson(Map<String, Object?> j) {
+    final email = j['email'];
+    final label = j['label'];
+    final sentTo = j['sentTo'];
+    final startedAt = j['startedAt'];
+    final expiresAt = j['expiresAt'];
+    if (email is! String || label is! String || startedAt is! int || expiresAt is! int) return null;
+    return _PendingLink(
+      email: email,
+      label: label,
+      sentTo: sentTo is String ? sentTo : maskEmail(email),
+      startedAt: startedAt,
+      expiresAt: expiresAt,
+    );
+  }
 }
 
 /// The `family.link` record (04 §7.1), plus the masked address shown in the parent area and the time a recovery

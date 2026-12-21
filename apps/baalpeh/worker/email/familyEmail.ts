@@ -54,7 +54,8 @@ export function familyLinkCodeEmail(i: Common & { code: string }): EmailContent 
 /** #2, /recover/start: the code that lets the device choose a new PIN. */
 export function familyRecoverCodeEmail(i: Common & { code: string }): EmailContent {
   const { time, zone } = formatWhen(i.at, i.tz);
-  return build(`${i.code} resets the parent PIN on ${i.label}`, [
+  // "code" in the subject, with the digits first: mail apps offer to copy a code they can spot in the notification.
+  return build(`${i.code} is your code to reset the parent PIN on ${i.label}`, [
     { h: `Reset the parent PIN on ${i.label}` },
     { p: `Someone tapped Forgot PIN on "${i.label}" on ${time} (${zone}). Type this code on that device to choose a new parent PIN:` },
     { code: spaced(i.code) },

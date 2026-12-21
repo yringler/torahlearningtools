@@ -163,6 +163,8 @@ Links out don't use this: they are never opened, so there is no PIN for them (`0
   4. On 200, the device asks for a new PIN twice and stores it. Settings, limits and the wrong-try counter's history
      are kept; the counter is cleared. The log gets a permanent "PIN reset by email" entry, shown on the parent
      area's front page for 30 days.
+  - If the app is killed between steps 1 and 2 (the parent went to read the email), the PIN pad opens Forgot PIN at
+    the code step while the request is still good (`recoveryStartedAt` in `family.link`, 15 min).
   - If the app is killed between steps 3 and 4, the confirm response's grant is held in secure storage for 15
     minutes so the PIN choice resumes; after that, start again.
 
@@ -171,6 +173,10 @@ Links out don't use this: they are never opened, so there is no PIN for them (`0
 2. `POST /link/start {email, installId, platform, label}` → code email (§6.5 #1).
 3. Type the code. `POST /link/confirm {email, installId, code}` → `{deviceId, token}`. The app keeps the token, the
    email and the label in secure storage.
+   - Between 2 and 3 the parent leaves the app to read the email, and the system may close it. The address, label
+     and expiry are held in secure storage (`family.pendingLink`) until the code is confirmed, refused as expired,
+     replaced by "Change the address or send a new code", or past its expiry. While it is held, setup resumes at the
+     PIN (no adult check) and then the code; the parent area, once unlocked, opens Parent email at the code.
 4. The parent area shows "PIN reset by email: on" with a switch, and "Notices go to y•••@gmail.com".
 
 Change email = §5.6 then §5.5. One email per device in v1.
@@ -191,7 +197,7 @@ off or on is logged locally, not emailed.
 | # | Email | Trigger | Must succeed? |
 |---|---|---|---|
 | 1 | "{code} is your Torah Learning Tools code": links this address to {label} | `/link/start` | yes (else 502, nothing changes) |
-| 2 | "{code} resets the parent PIN on {label}": "Someone tapped Forgot PIN on {label} at {time}. If it wasn't you, don't share this code; a child may be trying to get into the parent area. Ignore it and nothing changes." | `/recover/start` | yes |
+| 2 | "{code} is your code to reset the parent PIN on {label}": "Someone tapped Forgot PIN on {label} at {time}. If it wasn't you, don't share this code; a child may be trying to get into the parent area. Ignore it and nothing changes." | `/recover/start` | yes |
 | 3 | "Your parent PIN was reset" on {label} at {time} with the emailed code | `/recover/confirm` | yes, sent **before** the 200 |
 | 4 | "Your parent PIN was changed" on {label} at {time} | `/notices pin_changed` | yes, the app commits only on 200 |
 | 5 | "Someone is guessing the parent PIN" on {label}: N wrong tries | `/notices pin_guessing` | no, best effort, ≤ 1/day/device |
@@ -330,6 +336,7 @@ cron deletes; rate limits.
   - `pin.throttle` = `{wrongInARow, lastWrongAt, lastWrongUptimeMs, lastGuessNoticeAt}`.
   - `family.link` = `{deviceId, token, email, label, recoveryAllowed}`; `family.pendingUnlink` (token only).
   - `family.recoveryGrant` = `{grantedAt}` (15 min, §5.4).
+  - `family.pendingLink` = `{email, label, sentTo, startedAt, expiresAt}` (until the link code expires, §5.5).
 - **Not in secure storage:** the local parent log and settings (the app's normal store).
 - **iOS Keychain survives uninstall.** On launch, if a "this install has run" flag in the app's normal storage
   (which an uninstall does clear) is missing, wipe every secure-storage key before anything else. Without this,

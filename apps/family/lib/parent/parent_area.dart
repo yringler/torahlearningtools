@@ -51,7 +51,18 @@ class _ParentAreaState extends State<ParentArea> {
     if (!_s.session.unlocked) {
       // Shown without an unlock: fail closed.
       WidgetsBinding.instance.addPostFrameCallback((_) => _leave(widget.onExit));
+    } else {
+      unawaited(_resumeEmailLink());
     }
+  }
+
+  /// Leaving the app to read the code email locks the area (04 §5.2). After the PIN, open Parent email again, where
+  /// the code step is waiting.
+  Future<void> _resumeEmailLink() async {
+    final auth = _s.auth;
+    if (!auth.emailFeaturesEnabled || await auth.linkedEmail() != null) return;
+    if (await auth.pendingEmailLink() == null || _left || !mounted) return;
+    await _nav.currentState?.push(MaterialPageRoute<void>(builder: (_) => ParentEmailPage(auth: auth)));
   }
 
   @override

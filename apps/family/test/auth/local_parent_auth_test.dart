@@ -358,6 +358,50 @@ void main() {
       expect(await b.canRecoverByEmail(), isFalse);
     });
 
+    test('a link code survives an app kill until it is confirmed', () async {
+      final rig = Rig();
+      final a = await rig.openWithPin();
+      expect(await a.pendingEmailLink(), isNull);
+      await a.startEmailVerification('parent@example.com', deviceLabel: 'Tablet');
+
+      final b = await rig.open(); // killed while the parent read the email
+      rig.clock.advance(const Duration(minutes: 5));
+      final p = await b.pendingEmailLink();
+      expect(p!.sentTo, 'p•••@example.com');
+      expect(p.expiresAt, DateTime(2026, 12, 3, 10, 15));
+      final l = await b.confirmEmailCode('123456');
+      expect(l.label, 'Tablet');
+      expect(await b.pendingEmailLink(), isNull);
+      expect(rig.secure.values.containsKey(SecureKeys.pendingLink), isFalse);
+    });
+
+    test('a pending link code ends at its expiry, on cancel, on a dead code, or on a clock set back', () async {
+      final rig = Rig();
+      final a = await rig.openWithPin();
+
+      await a.startEmailVerification('parent@example.com');
+      rig.clock.advance(const Duration(minutes: 15, seconds: 1));
+      expect(await a.pendingEmailLink(), isNull);
+      await expectLater(a.confirmEmailCode('123456'), throwsA(isA<CodeExpired>()));
+
+      await a.startEmailVerification('parent@example.com');
+      await a.cancelEmailVerification();
+      expect(await a.pendingEmailLink(), isNull);
+
+      await a.startEmailVerification('parent@example.com');
+      rig.api.errors['linkConfirm'] = const InvalidCode(attemptsLeft: 4);
+      await expectLater(a.confirmEmailCode('000000'), throwsA(isA<InvalidCode>()));
+      expect(await a.pendingEmailLink(), isNotNull, reason: 'a wrong code keeps the step');
+      rig.api.errors['linkConfirm'] = const CodeExpired();
+      await expectLater(a.confirmEmailCode('000000'), throwsA(isA<CodeExpired>()));
+      expect(await a.pendingEmailLink(), isNull);
+      rig.api.errors.clear();
+
+      await a.startEmailVerification('parent@example.com');
+      rig.clock.wall = rig.clock.wall.subtract(const Duration(hours: 1));
+      expect(await a.pendingEmailLink(), isNull);
+    });
+
     test('refreshLink on 401 clears the link and throws NotLinked', () async {
       final rig = Rig();
       final a = await rig.openWithPin();
@@ -438,6 +482,25 @@ void main() {
       expect(events.map((e) => e.runtimeType), containsAllInOrder([WrongPinStreak, PinResetByEmail]));
       // The settings and the link are kept.
       expect(await b.linkedEmail(), isNotNull);
+    });
+
+    test('a recovery code asked for before an app kill can still be typed', () async {
+      final rig = Rig();
+      final a = await rig.openWithPin();
+      await rig.link(a);
+      expect(await a.pendingRecoveryCode(), isNull);
+      await a.startRecovery();
+
+      final b = await rig.open();
+      rig.clock.advance(const Duration(minutes: 10));
+      final p = await b.pendingRecoveryCode();
+      expect(p!.sentTo, 'p•••@example.com');
+      await b.confirmRecoveryCode('654321');
+      expect(await b.pendingRecoveryCode(), isNull, reason: 'used: the grant takes over');
+
+      await b.startRecovery();
+      rig.clock.advance(const Duration(minutes: 15, seconds: 1));
+      expect(await b.pendingRecoveryCode(), isNull);
     });
 
     test('the grant expires after 15 minutes', () async {

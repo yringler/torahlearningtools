@@ -1,4 +1,8 @@
-// Owner: package B. Linking a parent email (04 §5.5): address and device name → emailed code → linked.
+// Owner: package B. Linking a parent email (04 §5.5): address and device name → emailed code → linked. A code that
+// was sent and not yet typed brings the code step back, even after the system closed the app while the parent read
+// the email.
+
+import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,8 +34,46 @@ class _LinkEmailViewState extends State<LinkEmailView> {
   final _code = TextEditingController();
   bool _codeStage = false;
   bool _busy = false;
+
+  /// Until the stored pending code was looked up, so the address form doesn't flash before the code step.
+  bool _resuming = true;
   String? _error;
   String? _sentTo;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_resume());
+  }
+
+  Future<void> _resume() async {
+    PendingCode? pending;
+    try {
+      pending = await widget.auth.pendingEmailLink();
+    } catch (_) {
+      pending = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _resuming = false;
+      if (pending != null) {
+        _codeStage = true;
+        _sentTo = pending.sentTo;
+      }
+    });
+  }
+
+  /// Back to the address form; the old code is forgotten so it doesn't come back on the next launch.
+  Future<void> _restart() async {
+    setState(() => _busy = true);
+    await widget.auth.cancelEmailVerification();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _codeStage = false;
+      _error = null;
+    });
+  }
 
   @override
   void dispose() {
@@ -101,6 +143,7 @@ class _LinkEmailViewState extends State<LinkEmailView> {
             onPressed: _busy ? null : widget.onSkip,
             child: const Text('Skip'),
           );
+    if (_resuming) return const Center(child: CircularProgressIndicator());
     if (!_codeStage) {
       return PaddedColumn(
         children: [
@@ -143,12 +186,16 @@ class _LinkEmailViewState extends State<LinkEmailView> {
       children: [
         Text('Type the code', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 12),
-        Text('We emailed a 6-digit code to ${_sentTo ?? 'that address'}. Only the newest code works.'),
+        Text(
+          'We emailed a 6-digit code to ${_sentTo ?? 'that address'}. Only the newest code works. '
+          'It’s fine to leave the app to read it: this screen will be here when you come back.',
+        ),
         const SizedBox(height: 20),
         TextField(
           key: const ValueKey('email-code'),
           controller: _code,
           keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
           inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
           decoration: const InputDecoration(labelText: '6-digit code', border: OutlineInputBorder()),
           style: const TextStyle(fontSize: 24, letterSpacing: 6),
@@ -162,7 +209,8 @@ class _LinkEmailViewState extends State<LinkEmailView> {
           child: const Text('Link this email'),
         ),
         TextButton(
-          onPressed: _busy ? null : () => setState(() => _codeStage = false),
+          key: const ValueKey('email-restart'),
+          onPressed: _busy ? null : _restart,
           child: const Text('Change the address or send a new code'),
         ),
         ?skip,

@@ -122,6 +122,36 @@ void main() {
       expect(await h.auth.linkedEmail(), isNull);
     });
 
+    testWidgets('a code emailed before the app closed: PIN, then straight to the code', (tester) async {
+      final h = await Harness.create(withPin: true);
+      // The first run got as far as sending the code; then the system closed the app while the parent read it.
+      await h.auth.startEmailVerification('parent@example.com', deviceLabel: 'Yossi’s tablet');
+      await tester.pumpWidget(app(SetupFlow(services: h.services, onDone: () {})));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('adult-answer')), findsNothing);
+      expect(find.text('Enter your parent PIN'), findsOneWidget);
+      await typePin(tester, Harness.pin);
+      expect(find.text('Type the code'), findsOneWidget);
+      expect(find.textContaining('p•••@example.com'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('email-code')), '123456');
+      await tapVisible(tester, find.byKey(const ValueKey('email-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('Which tools can your children use?'), findsOneWidget);
+      expect((await h.auth.linkedEmail())!.label, 'Yossi’s tablet');
+    });
+
+    testWidgets('"change the address" forgets the pending code', (tester) async {
+      final h = await Harness.create(withPin: true);
+      await h.auth.startEmailVerification('parent@example.com');
+      await tester.pumpWidget(app(SetupFlow(services: h.services, onDone: () {})));
+      await tester.pumpAndSettle();
+      await typePin(tester, Harness.pin);
+      await tapVisible(tester, find.byKey(const ValueKey('email-restart')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('email-address')), findsOneWidget);
+      expect(await h.auth.pendingEmailLink(), isNull);
+    });
+
     testWidgets('a PIN left from an interrupted setup must be entered, not replaced', (tester) async {
       final h = await Harness.create(email: false, withPin: true);
       await tester.pumpWidget(app(SetupFlow(services: h.services, onDone: () {})));
@@ -220,6 +250,20 @@ void main() {
       expect(find.byKey(const ValueKey('forgot-reinstall')), findsOneWidget);
     });
 
+    testWidgets('a recovery code asked for before the app closed: straight to typing it', (tester) async {
+      final h = await Harness.create(withPin: true, linked: true);
+      await h.auth.startRecovery();
+      final gate = await _openGate(tester, h);
+      expect(find.byKey(const ValueKey('forgot-code')), findsOneWidget);
+      expect(find.textContaining('p•••@example.com'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('forgot-code')), '654321');
+      await tester.tap(find.byKey(const ValueKey('forgot-confirm')));
+      await tester.pumpAndSettle();
+      await typePin(tester, '1397');
+      await typePin(tester, '1397');
+      expect(gate.result, isTrue);
+    });
+
     testWidgets('a grant left by a killed app resumes at the new PIN', (tester) async {
       final h = await Harness.create(withPin: true, linked: true);
       await h.auth.startRecovery();
@@ -315,6 +359,18 @@ void main() {
       await typePin(tester, '1397');
       expect(find.text('Parents'), findsOneWidget);
       expect(await h.auth.verifyPin('1397'), isA<PinOk>());
+    });
+
+    testWidgets('parent email: a code emailed before the app locked opens at the code', (tester) async {
+      final h = await Harness.create(withPin: true);
+      await h.auth.startEmailVerification('parent@example.com');
+      await _showArea(tester, h);
+      expect(find.text('Type the code'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('email-code')), '123456');
+      await tapVisible(tester, find.byKey(const ValueKey('email-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('The parent email is linked.'), findsOneWidget);
+      expect(await h.auth.linkedEmail(), isNotNull);
     });
 
     testWidgets('parent email: remove behind the PIN', (tester) async {

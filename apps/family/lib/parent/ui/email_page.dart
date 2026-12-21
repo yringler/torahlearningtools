@@ -47,10 +47,13 @@ class _ParentEmailPageState extends State<ParentEmailPage> {
         // Offline: show what we have.
       }
     }
+    // A code emailed before the app was closed: back to typing it.
+    final pending = linked == null && refresh ? await widget.auth.pendingEmailLink() : null;
     if (!mounted) return;
     setState(() {
       _linked = linked;
       _loading = false;
+      if (pending != null) _linking = true;
     });
   }
 
