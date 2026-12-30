@@ -228,14 +228,14 @@ app.post("/api/sign-in", async (c) => {
 
 /**
  * A passkey in a phone app. better-auth keeps what it asked for in a cookie, which an app has no place for, so it gets it
- * as a `ticket` and sends it back with the answer.
+ * as a `ticket` and sends it back with the answer. One is made only on the phone itself: apps look for it nowhere else.
  */
 app.post("/api/passkeys/options", async (c) => {
   const b = await body(c);
   await limit(c.env, "auth-ip", ip(c), 120, HOUR);
   const { api } = createAuth(c.env);
   const o = { headers: c.req.raw.headers, returnHeaders: true } as const;
-  const made = await (b["purpose"] === "add" ? api.generatePasskeyRegistrationOptions(o) : api.generatePasskeyAuthenticationOptions(o)).catch(passkeyError);
+  const made = await (b["purpose"] === "add" ? api.generatePasskeyRegistrationOptions({ ...o, query: { authenticatorAttachment: "platform" } }) : api.generatePasskeyAuthenticationOptions(o)).catch(passkeyError);
   const ticket = made.headers.getSetCookie().map((cookie) => cookie.split(";")[0] ?? "").find((cookie) => TICKET.test(cookie));
   if (ticket === undefined) throw new Error("no challenge cookie");
   return c.json({ options: made.response, ticket });

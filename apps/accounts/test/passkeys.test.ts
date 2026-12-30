@@ -31,7 +31,10 @@ it.each([
   const me = await signIn("dana@example.com");
   const { phone, done } = await add(me.token, from);
   expect(done).toMatchObject({ status: 200, json: { ok: true } });
-  expect((await options("add", bearer(me.token))).options.excludeCredentials).toHaveLength(1);
+  expect((await options("add", bearer(me.token))).options).toMatchObject({
+    excludeCredentials: [{ id: phone.id }],
+    authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "required", userVerification: "required" },
+  });
 
   const { options: o, ticket } = await options("sign-in");
   const response = await phone.signIn(o.challenge);
