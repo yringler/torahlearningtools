@@ -1,59 +1,8 @@
-import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createExecutionContext, env } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
 import { cleanUp } from "../src/account";
-import worker, { Accounts } from "../src/index";
-
-const BASE = "https://accounts.example.com";
-interface Sent {
-  to: string[];
-  subject: string;
-  text: string;
-}
-let sent: Sent[];
-let resendStatus: number;
-
-beforeEach(async () => {
-  sent = [];
-  resendStatus = 200;
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-    if (resendStatus === 200) sent.push(JSON.parse(String(init?.body)) as Sent);
-    return new Response("{}", { status: resendStatus });
-  });
-  await env.DB.batch(["user", "session", "verification", "limits", "deleted_user", "passkey"].map((t) => env.DB.prepare(`DELETE FROM "${t}"`)));
-});
-afterEach(() => vi.restoreAllMocks());
-
-interface Answer {
-  status: number;
-  json: Record<string, unknown>;
-  headers: Headers;
-}
-
-async function call(path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Answer> {
-  const ctx = createExecutionContext();
-  const res = await worker.fetch!(
-    new Request(BASE + path, {
-      ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
-      headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4", ...headers },
-    }) as Parameters<NonNullable<typeof worker.fetch>>[0],
-    env,
-    ctx,
-  );
-  await waitOnExecutionContext(ctx);
-  const text = await res.text();
-  return { status: res.status, json: text.startsWith("{") ? (JSON.parse(text) as Record<string, unknown>) : {}, headers: res.headers };
-}
-
-const lastCode = (): string => /\b\d{6}\b/.exec(sent.at(-1)?.text ?? "")?.[0] ?? "none";
-const wrong = (code: string): string => (code === "000000" ? "111111" : "000000");
-
-async function signIn(email: string, headers: Record<string, string> = {}): Promise<{ token: string; cookie: string; userId: string }> {
-  await call("/api/code", { email, app: "archive" });
-  const a = await call("/api/sign-in", { email, code: lastCode() }, headers);
-  expect(a.status).toBe(200);
-  return { token: String(a.json["token"]), userId: String(a.json["userId"]), cookie: (a.headers.getSetCookie()[0] ?? "").split(";")[0] ?? "" };
-}
-const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+import { Accounts } from "../src/index";
+import { BASE, bearer, call, lastCode, resendAnswers, sent, signIn, wrong } from "./support";
 
 describe("signing in with a code", () => {
   it("emails a code that makes an account, with a token for an app and a cookie for a browser", async () => {
@@ -113,7 +62,7 @@ describe("signing in with a code", () => {
     for (const email of ["x", "a@b", "a b@example.com", "a@example.com,b@example.com", 5]) {
       expect((await call("/api/code", { email })).json).toEqual({ error: "invalid_email" });
     }
-    resendStatus = 500;
+    resendAnswers(500);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect((await call("/api/code", { email: "e@example.com" })).json).toEqual({ error: "email_failed" });
   });

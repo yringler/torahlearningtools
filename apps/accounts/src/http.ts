@@ -28,5 +28,3 @@ export function originAllowed(origin: string, allowed: string): boolean {
     );
   });
 }
-
-export { list as splitList };

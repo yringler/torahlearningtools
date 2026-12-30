@@ -1,0 +1,41 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.torahlearningtools.archive",
+      "sha256_cert_fingerprints": [
+        "E8:29:9C:A2:D5:50:B3:5C:98:D7:47:CF:56:71:AD:9C:31:B8:9E:3E:1B:FF:29:7D:1B:C3:E1:53:87:6F:00:60"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.emunas.app",
+      "sha256_cert_fingerprints": [
+        "2E:DD:6D:F4:E6:2C:67:5C:91:D6:45:11:72:8A:EF:3D:49:B9:5A:42:BC:5C:1D:B6:B1:DA:2D:A8:65:E7:00:A0"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "org.yrappdev.shaar_hayichud",
+      "sha256_cert_fingerprints": [
+        "2B:42:D6:0E:9E:C5:E8:D9:64:F6:7D:B9:54:DB:15:7B:1B:00:12:DC:54:E5:82:03:BE:93:2F:9D:16:62:9B:1B"
+      ]
+    }
+  }
+]

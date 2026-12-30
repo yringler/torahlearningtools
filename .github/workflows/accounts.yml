@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - "apps/accounts/**"
+      # Made from src/apps.ts, which the build checks.
+      - "apps/home/public/.well-known/**"
       - "tools/deploy-worker.mjs"
       - ".github/workflows/accounts.yml"
   workflow_dispatch:

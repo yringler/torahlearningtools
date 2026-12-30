@@ -11,8 +11,6 @@ export interface Env {
   PASSKEY_DOMAIN: string;
   /** Other web origins whose pages may sign in here, comma-separated ("*" for one label: https://*.example.dev). */
   APP_ORIGINS: string;
-  /** Origins of native apps set up for passkeys ("android:apk-key-hash:…"), comma-separated. */
-  PASSKEY_APP_ORIGINS: string;
   EMAIL_FROM: string;
   CONTACT_EMAIL: string;
   /** Most emails sent in a day, over everyone: protects the shared Resend quota. */

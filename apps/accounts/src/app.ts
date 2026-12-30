@@ -1,3 +1,4 @@
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 import { Hono, type Context } from "hono";
 import { accountView, deleteAccount } from "./account";
 import { APPS, isApp } from "./apps";
@@ -55,10 +56,10 @@ app.use("/api/*", async (c, next) => {
   return;
 });
 
-async function body(c: C): Promise<Record<string, unknown>> {
+async function body(c: C, most = 4096): Promise<Record<string, unknown>> {
   if (!c.req.header("content-type")?.startsWith("application/json")) throw new HttpError(400, "bad_request");
   const text = await c.req.text();
-  if (text.length > 4096) throw new HttpError(413, "too_large");
+  if (text.length > most) throw new HttpError(413, "too_large");
   try {
     const json: unknown = JSON.parse(text);
     if (typeof json === "object" && json !== null && !Array.isArray(json)) return json as Record<string, unknown>;
@@ -156,6 +157,41 @@ async function codeError(env: Env, type: "sign-in" | "email-verification", email
 
 const isApiError = (e: unknown): boolean => e instanceof Error && e.name === "APIError" && Number((e as { statusCode?: number }).statusCode) < 500;
 
+/** Signed in: who it is, a token for an app, and the cookie for a browser. */
+async function signedInAnswer(c: C, done: { response: { user: { id: string; email: string } }; headers: Headers }, before: string | undefined): Promise<Response> {
+  // This device was signed in already (it confirmed who it is, or changes accounts): the new session is instead of that.
+  if (before !== undefined) await c.env.DB.prepare(`DELETE FROM session WHERE id = ?1`).bind(before).run();
+  const { user } = done.response;
+  const res = c.json({ email: user.email, userId: user.id, token: done.headers.get("set-auth-token") });
+  for (const cookie of done.headers.getSetCookie()) res.headers.append("Set-Cookie", cookie);
+  return res;
+}
+
+/** better-auth's cookie of what a passkey was asked for, and no other. */
+const TICKET = /^[\w.-]*better-auth-passkey=[^;,\s]+$/;
+
+/** A device's answer to `/api/passkeys/options`, with its ticket as the cookie that better-auth looks for. */
+async function passkeyAnswer(c: C): Promise<{ headers: Headers; response: Record<string, unknown>; name: string }> {
+  const b = await body(c, 16384);
+  const { ticket, response, name } = b;
+  if (typeof ticket !== "string" || !TICKET.test(ticket) || typeof response !== "object" || response === null) throw new HttpError(400, "bad_request");
+  await limit(c.env, "auth-ip", ip(c), 120, HOUR);
+  const headers = new Headers(c.req.raw.headers);
+  headers.set("cookie", ticket);
+  return { headers, response: response as Record<string, unknown>, name: typeof name === "string" ? name.trim().slice(0, 40) : "" };
+}
+
+/** An app takes a 401 for its session having ended, so only that is one. */
+function passkeyError(e: unknown): never {
+  if (!isApiError(e)) throw e;
+  const code = (e as { body?: { code?: string } }).body?.code;
+  if (code === "SESSION_NOT_FRESH") throw new HttpError(403, "not_fresh");
+  if (code === "PASSKEY_NOT_FOUND") throw new HttpError(400, "passkey_unknown");
+  if (code === "CHALLENGE_NOT_FOUND") throw new HttpError(400, "passkey_expired");
+  if ((e as { statusCode?: number }).statusCode === 401 && code !== "AUTHENTICATION_FAILED") throw new HttpError(401, "signed_out");
+  throw new HttpError(400, "passkey_failed");
+}
+
 app.post("/api/code", async (c) => {
   const b = await body(c);
   const email = emailOf(b["email"]);
@@ -187,11 +223,38 @@ app.post("/api/sign-in", async (c) => {
     if (isApiError(e)) throw await codeError(c.env, "sign-in", email);
     throw e;
   }
-  // This device was signed in already (it confirmed who it is, or changes accounts): the new session is instead of that.
-  if (before) await c.env.DB.prepare(`DELETE FROM session WHERE id = ?1`).bind(before.session.id).run();
-  const res = c.json({ email: done.response.user.email, userId: done.response.user.id, token: done.headers.get("set-auth-token") });
-  for (const cookie of done.headers.getSetCookie()) res.headers.append("Set-Cookie", cookie);
-  return res;
+  return signedInAnswer(c, done, before?.session.id);
+});
+
+/**
+ * A passkey in a phone app. better-auth keeps what it asked for in a cookie, which an app has no place for, so it gets it
+ * as a `ticket` and sends it back with the answer. One is made only on the phone itself: apps look for it nowhere else.
+ */
+app.post("/api/passkeys/options", async (c) => {
+  const b = await body(c);
+  await limit(c.env, "auth-ip", ip(c), 120, HOUR);
+  const { api } = createAuth(c.env);
+  const o = { headers: c.req.raw.headers, returnHeaders: true } as const;
+  const made = await (b["purpose"] === "add" ? api.generatePasskeyRegistrationOptions({ ...o, query: { authenticatorAttachment: "platform" } }) : api.generatePasskeyAuthenticationOptions(o)).catch(passkeyError);
+  const ticket = made.headers.getSetCookie().map((cookie) => cookie.split(";")[0] ?? "").find((cookie) => TICKET.test(cookie));
+  if (ticket === undefined) throw new Error("no challenge cookie");
+  return c.json({ options: made.response, ticket });
+});
+
+app.post("/api/passkeys/sign-in", async (c) => {
+  const { headers, response } = await passkeyAnswer(c);
+  const auth = createAuth(c.env);
+  const before = await auth.api.getSession({ headers: c.req.raw.headers });
+  const done = await auth.api.verifyPasskeyAuthentication({ body: { response: response as unknown as AuthenticationResponseJSON }, headers, returnHeaders: true }).catch(passkeyError);
+  return signedInAnswer(c, done, before?.session.id);
+});
+
+app.post("/api/passkeys/add", async (c) => {
+  const { headers, response, name } = await passkeyAnswer(c);
+  await createAuth(c.env)
+    .api.verifyPasskeyRegistration({ body: { response: response as unknown as RegistrationResponseJSON, name }, headers })
+    .catch(passkeyError);
+  return c.json({ ok: true });
 });
 
 app.get("/api/account", async (c) => {
