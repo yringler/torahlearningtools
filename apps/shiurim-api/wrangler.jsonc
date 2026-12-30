@@ -21,7 +21,7 @@
       "d1_databases": [{ "binding": "DB", "database_name": "shiurim-user-data-staging", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
       "services": [{ "binding": "ACCOUNTS", "service": "tlt-accounts-staging", "entrypoint": "Accounts" }],
       "ratelimits": [{ "name": "RATE", "namespace_id": "2002", "simple": { "limit": 60, "period": 60 } }],
-      "vars": { "APP_ORIGINS": "https://*.lessons2.pages.dev,http://localhost:8080" }
+      "vars": { "APP_ORIGINS": "https://app-staging.shiurim.torahlearningtools.com,https://*.lessons2.pages.dev,http://localhost:8080" }
     }
   }
 }
