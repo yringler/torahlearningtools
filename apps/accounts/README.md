@@ -14,8 +14,9 @@ who sent a request. So a login is fixed, or gets a new way to sign in, in one pl
 - **A link**, only in emails asked for on this site's own page, since it signs in the browser that it opens in. It asks
   before it does anything: mail scanners open links.
 - **A passkey**, added on the account page. They belong to `torahlearningtools.com` (`PASSKEY_DOMAIN`), never to be changed.
-  In the native apps they need `PASSKEY_APP_ORIGINS`, and the files on torahlearningtools.com by which it vouches for an
-  app; that isn't set up yet.
+  The phone apps use the same ones (`/api/passkeys/*`), if they are in `PHONE_APPS` (`src/apps.ts`): by that this Worker
+  knows an app's passkeys, and torahlearningtools.com vouches for the app, in two files of `apps/home`. For a new app, or a
+  new signing key, add it there, run `npm run app-links`, and deploy both.
 
 Emails are counted (`countEmail` in `src/app.ts`) so that nobody can keep someone else out by asking for codes in their
 name, or use up the day's emails: half of `MAX_EMAILS_PER_DAY` is for addresses that have an account.

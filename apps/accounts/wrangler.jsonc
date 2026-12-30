@@ -27,7 +27,6 @@
     "COOKIE_PREFIX": "tlt",
     "PASSKEY_DOMAIN": "torahlearningtools.com",
     "APP_ORIGINS": "https://app.shiurim.torahlearningtools.com,https://lessons2.pages.dev",
-    "PASSKEY_APP_ORIGINS": "",
     "EMAIL_FROM": "Torah Learning Tools <noreply@mail.torahlearningtools.com>",
     "CONTACT_EMAIL": "admin@torahlearningtools.com",
     "MAX_EMAILS_PER_DAY": "300"
@@ -44,7 +43,6 @@
         "COOKIE_PREFIX": "tlt-staging",
         "PASSKEY_DOMAIN": "",
         "APP_ORIGINS": "https://*.lessons2.pages.dev,http://localhost:8080",
-        "PASSKEY_APP_ORIGINS": "",
         "EMAIL_FROM": "Torah Learning Tools (test) <noreply@mail.torahlearningtools.com>",
         "CONTACT_EMAIL": "admin@torahlearningtools.com",
         "MAX_EMAILS_PER_DAY": "50"
