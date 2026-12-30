@@ -1,0 +1,54 @@
+// The one login of torahlearningtools.com (README.md). Other Workers ask it who a request is from through a service
+// binding; none has a login of its own to add.
+//
+// The database_id values are filled in at deploy by tools/deploy-worker.mjs, which makes a database that isn't there yet.
+// Secrets, set by .github/workflows/accounts.yml: AUTH_SECRET (made once, by the first deploy), RESEND_API_KEY.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tlt-accounts",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "accounts.torahlearningtools.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "tlt-accounts", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["41 3 * * *"] },
+  "observability": { "enabled": true },
+  "vars": {
+    "BASE_URL": "https://accounts.torahlearningtools.com",
+    "COOKIE_DOMAIN": "torahlearningtools.com",
+    "COOKIE_PREFIX": "tlt",
+    "PASSKEY_DOMAIN": "torahlearningtools.com",
+    "APP_ORIGINS": "https://app.shiurim.torahlearningtools.com,https://lessons2.pages.dev",
+    "PASSKEY_APP_ORIGINS": "",
+    "EMAIL_FROM": "Torah Learning Tools <noreply@mail.torahlearningtools.com>",
+    "CONTACT_EMAIL": "admin@torahlearningtools.com",
+    "MAX_EMAILS_PER_DAY": "300"
+  },
+  "env": {
+    // Its own database and its own cookie, for trying things out: nothing here touches a real account.
+    "staging": {
+      "name": "tlt-accounts-staging",
+      "routes": [{ "pattern": "accounts-staging.torahlearningtools.com", "custom_domain": true }],
+      "d1_databases": [{ "binding": "DB", "database_name": "tlt-accounts-staging", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+      "vars": {
+        "BASE_URL": "https://accounts-staging.torahlearningtools.com",
+        "COOKIE_DOMAIN": "torahlearningtools.com",
+        "COOKIE_PREFIX": "tlt-staging",
+        "PASSKEY_DOMAIN": "",
+        "APP_ORIGINS": "https://*.lessons2.pages.dev,http://localhost:8080",
+        "PASSKEY_APP_ORIGINS": "",
+        "EMAIL_FROM": "Torah Learning Tools (test) <noreply@mail.torahlearningtools.com>",
+        "CONTACT_EMAIL": "admin@torahlearningtools.com",
+        "MAX_EMAILS_PER_DAY": "50"
+      }
+    }
+  }
+}
