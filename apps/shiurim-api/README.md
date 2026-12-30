@@ -19,9 +19,11 @@ its own data.
 - An item is one thing: a goal, a favorite, the place in one class. `value` is the app's own JSON, as text, which nothing
   here reads; `null` is a deletion, which is kept, so that a device that was away hears of it.
 - **The latest `at` wins**, for the whole item. A time in the future counts as now.
-- `rev` counts an account's changes in an app, in the order they came. A device asks from the last one it had, and again
+- `rev` counts an account's changes in an app, in the order they came. Sending a change that lost to a later one also
+  counts, so that the device gets the later one back. A device asks from the last one it had, and again
   while there is `more`.
-- At most 500 items at a time, 200,000 characters each, and 50,000 items an account and app.
+- At most 500 items at a time, 200,000 characters each, 1.5 million characters (1.9 MB) a request, and 50,000 items an
+  account and app: past that, what is there can still be changed.
 - 401: signed out. 503: the accounts Worker couldn't say, which is not signed out.
 
 Every hour it deletes what belonged to accounts that were deleted.

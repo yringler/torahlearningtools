@@ -68,11 +68,14 @@ async function body(c: C): Promise<Record<string, unknown>> {
   throw new HttpError(400, "bad_request");
 }
 
+/** What better-auth takes for an address (zod's rule): one that it would refuse must not count towards any limit. */
+const ADDRESS = /^(?!\.)(?!.*\.\.)([a-z0-9_'+\-.]*)[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/;
+
 function emailOf(value: unknown): string {
   if (typeof value !== "string") throw new HttpError(400, "invalid_email");
   // Marks of direction come along when an address is copied out of Hebrew text.
   const email = value.normalize("NFC").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim().toLowerCase();
-  if (email.length > 254 || !/^[^\s@<>()",;:\\[\]]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) throw new HttpError(400, "invalid_email");
+  if (email.length > 254 || !ADDRESS.test(email)) throw new HttpError(400, "invalid_email");
   return email;
 }
 
@@ -81,10 +84,15 @@ const codeOf = (value: unknown): string => {
   return value;
 };
 const langOf = (value: unknown): Lang => (value === "he" ? "he" : "en");
-/** An IPv6 network counts as one: whoever has one has all its addresses. */
+/** An IPv6 network (/48) counts as one: whoever has one has all its addresses. */
 const ip = (c: C): string => {
   const at = c.req.header("cf-connecting-ip") ?? "unknown";
-  return at.includes(":") ? at.split(":").slice(0, 4).join(":") : at;
+  if (!at.includes(":")) return at;
+  const [before = "", after] = at.split("::");
+  const head = before === "" ? [] : before.split(":");
+  const tail = after === undefined || after === "" ? [] : after.split(":");
+  const all = after === undefined ? head : [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail];
+  return all.slice(0, 3).join(":");
 };
 
 async function signedIn(c: C) {
@@ -93,15 +101,37 @@ async function signedIn(c: C) {
   return s;
 }
 
+/**
+ * Counts an email about to go out. Anyone can ask for one to any address, so what a stranger can use up must not keep
+ * its owner out: the tight count is of an address from one network, and someone signed in (`userId`) has a count of
+ * their own. The loose one of the address bounds the guesses at its codes. A flood of made-up addresses uses up only
+ * the share of the day's emails that new addresses have.
+ */
+async function countEmail(c: C, email: string, userId: string | undefined): Promise<void> {
+  if (userId !== undefined) {
+    await limit(c.env, "code-user", userId, 5, HOUR);
+    await limit(c.env, "code-user-day", userId, 12, DAY);
+  } else {
+    const from = ip(c);
+    // a+1@, a+2@ … are one mailbox.
+    const box = email.replace(/\+[^@]*@/, "@");
+    await limit(c.env, "code-ip", from, 20, HOUR);
+    await limit(c.env, "code-ip-day", from, 40, DAY);
+    await limit(c.env, "code-email-ip", `${box} ${from}`, 5, HOUR);
+    await limit(c.env, "code-email-ip-day", `${box} ${from}`, 12, DAY);
+    await limit(c.env, "code-email", box, 20, HOUR);
+    await limit(c.env, "code-email-day", box, 40, DAY);
+  }
+  const known = userId !== undefined || (await c.env.DB.prepare(`SELECT 1 AS yes FROM user WHERE email = ?1`).bind(email).first("yes")) !== null;
+  await limit(c.env, known ? "code-all-known" : "code-all-new", "all", Math.ceil(Number(c.env.MAX_EMAILS_PER_DAY) / 2), DAY);
+}
+
 /** Makes the code of `type` for `email` (or takes the one that still works), and emails it. */
 async function emailCode(
   c: C,
-  o: { email: string; type: "sign-in" | "email-verification"; purpose: CodePurpose; lang: Lang; app: string; link: boolean },
+  o: { email: string; type: "sign-in" | "email-verification"; purpose: CodePurpose; lang: Lang; app: string; link: boolean; userId?: string | undefined },
 ): Promise<Response> {
-  await limit(c.env, "code-ip", ip(c), 20, HOUR);
-  await limit(c.env, "code-email", o.email, 5, HOUR);
-  await limit(c.env, "code-email-day", o.email, 12, DAY);
-  await limit(c.env, "code-all", "all", Number(c.env.MAX_EMAILS_PER_DAY), DAY);
+  await countEmail(c, o.email, o.userId);
   let made: { email: string; code: string } | undefined;
   const auth = createAuth(c.env, async (to) => {
     made = to;
@@ -130,6 +160,7 @@ app.post("/api/code", async (c) => {
   const b = await body(c);
   const email = emailOf(b["email"]);
   const appId = isApp(b["app"]) ? b["app"] : "accounts";
+  const me = b["purpose"] === "confirm" ? await createAuth(c.env).api.getSession({ headers: c.req.raw.headers }) : null;
   return emailCode(c, {
     email,
     type: "sign-in",
@@ -138,6 +169,7 @@ app.post("/api/code", async (c) => {
     app: APPS[appId],
     // Only for this site's own page: a link signs in the browser that it opens in, not an app.
     link: appId === "accounts" && b["purpose"] !== "confirm",
+    userId: me?.user.email === email ? me.user.id : undefined,
   });
 });
 
@@ -163,8 +195,12 @@ app.post("/api/sign-in", async (c) => {
 });
 
 app.get("/api/account", async (c) => {
-  const s = await signedIn(c);
-  return c.json({ userId: s.user.id, ...(await accountView(c.env, s)) });
+  const { response: s, headers } = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers, returnHeaders: true });
+  if (!s) throw new HttpError(401, "signed_out");
+  const res = c.json({ userId: s.user.id, ...(await accountView(c.env, s)) });
+  // A session in use is made longer, and its cookie has to be too.
+  if (c.req.header("cookie")) for (const cookie of headers.getSetCookie()) res.headers.append("Set-Cookie", cookie);
+  return res;
 });
 
 app.post("/api/devices/sign-out", async (c) => {
@@ -191,6 +227,7 @@ app.post("/api/delete/code", async (c) => {
     lang: langOf(b["lang"]),
     app: APPS.accounts,
     link: false,
+    userId: s.user.id,
   });
 });
 

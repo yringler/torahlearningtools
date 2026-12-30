@@ -17,6 +17,9 @@ who sent a request. So a login is fixed, or gets a new way to sign in, in one pl
   In the native apps they need `PASSKEY_APP_ORIGINS`, and the files on torahlearningtools.com by which it vouches for an
   app; that isn't set up yet.
 
+Emails are counted (`countEmail` in `src/app.ts`) so that nobody can keep someone else out by asking for codes in their
+name, or use up the day's emails: half of `MAX_EMAILS_PER_DAY` is for addresses that have an account.
+
 Browsers get a cookie for all of torahlearningtools.com. Apps get a token (`POST /api/sign-in`), which they send as
 `Authorization: Bearer`. Sessions last 180 days from when they were last used.
 
@@ -32,6 +35,8 @@ const person = await env.ACCOUNTS.whoIs({ authorization: req.headers.get("author
 
 - Key data by `id`, not by the address.
 - To take the cookie of a site on torahlearningtools.com, check the request's `Origin` first, then pass `{ cookie }`.
+- `whoIs` makes the session longer, but can't make the browser's cookie so: only this site's account page does. Someone who
+  never opens it signs in again after 180 days.
 - When `whoIs` throws, answer 503. A 401 makes the apps say that the device was signed out.
 - `deletedSince(ms)` lists the deleted accounts, for deleting what they had: run it from a cron (`apps/shiurim-api` does).
 

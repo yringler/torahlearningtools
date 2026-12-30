@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: shiurim-api-${{ github.event_name }}-${{ github.ref }}
+  group: shiurim-api-${{ github.ref }}
   # Never a deploy half done.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 defaults:

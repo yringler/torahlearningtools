@@ -118,6 +118,42 @@ describe("signing in with a code", () => {
     expect((await call("/api/code", { email: "e@example.com" })).json).toEqual({ error: "email_failed" });
   });
 
+  it("counts no address that it won't write to", async () => {
+    for (const email of ["a..b@example.com", ".a@example.com", "a!b@example.com", "א@example.com"]) {
+      expect((await call("/api/code", { email })).json).toEqual({ error: "invalid_email" });
+    }
+    expect(await env.DB.prepare(`SELECT count(*) AS n FROM limits`).first("n")).toBe(0);
+  });
+
+  it("lets no stranger use up an address's codes, but bounds them all", async () => {
+    const from = (ip: string) => ({ "cf-connecting-ip": ip });
+    const email = "victim@example.com";
+    for (let i = 0; i < 5; i++) await call("/api/code", { email }, from("9.9.9.9"));
+    expect((await call("/api/code", { email }, from("9.9.9.9"))).status).toBe(429);
+    expect((await call("/api/code", { email: "victim+1@example.com" }, from("9.9.9.9"))).status).toBe(429);
+    const me = await signIn(email);
+    for (let i = 0; i < 20; i++) await call("/api/code", { email }, from(`9.9.8.${i}`));
+    expect((await call("/api/code", { email }, from("9.9.7.1"))).status).toBe(429);
+    // Signed in, one has a count of one's own.
+    expect((await call("/api/code", { email, purpose: "confirm" }, bearer(me.token))).status).toBe(200);
+    expect((await call("/api/delete/code", {}, bearer(me.token))).status).toBe(200);
+  });
+
+  it("counts an IPv6 network as one", async () => {
+    for (let i = 0; i < 20; i++) await call("/api/code", { email: `n${i}@example.com` }, { "cf-connecting-ip": `2001:db8:1:${i}::1` });
+    expect((await call("/api/code", { email: "n@example.com" }, { "cf-connecting-ip": "2001:db8:1::5" })).status).toBe(429);
+    expect((await call("/api/code", { email: "n@example.com" }, { "cf-connecting-ip": "2001:db8:2::5" })).status).toBe(200);
+  });
+
+  it("keeps half of the day's emails for those who have an account", async () => {
+    await signIn("known@example.com");
+    const each = Math.ceil(Number(env.MAX_EMAILS_PER_DAY) / 2);
+    let status = 200;
+    for (let i = 0; i <= each && status === 200; i++) status = (await call("/api/code", { email: `new${i}@example.com` }, { "cf-connecting-ip": `7.7.${i >> 8}.${i & 255}` })).status;
+    expect(status).toBe(429);
+    expect((await call("/api/code", { email: "known@example.com" })).status).toBe(200);
+  });
+
   it("sends an address five codes an hour", async () => {
     for (let i = 0; i < 5; i++) expect((await call("/api/code", { email: "f@example.com" })).status).toBe(200);
     const no = await call("/api/code", { email: "f@example.com" });
@@ -169,6 +205,14 @@ describe("who may call", () => {
 });
 
 describe("the account", () => {
+  it("makes the cookie last as long as the session does", async () => {
+    const me = await signIn("r@example.com");
+    expect((await call("/api/account", undefined, { cookie: me.cookie })).headers.getSetCookie()).toEqual([]);
+    const soon = new Date(Date.now() + 100 * 24 * 3600_000).toISOString();
+    await env.DB.prepare(`UPDATE session SET expiresAt = ?1`).bind(soon).run();
+    expect((await call("/api/account", undefined, { cookie: me.cookie })).headers.getSetCookie()[0]).toMatch(/session_token=/);
+  });
+
   it("signs out another device, and only one's own", async () => {
     const phone = await signIn("k@example.com");
     const tablet = await signIn("k@example.com");

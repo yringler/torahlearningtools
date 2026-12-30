@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Env, Person } from "./env";
-import { APPS, parseSync, purge, sync, TooMany } from "./items";
+import { APPS, parseSync, purge, sync, TooLarge, TooMany } from "./items";
 
 const MOST_BODY_CHARS = 1_500_000;
 
@@ -68,6 +68,7 @@ app.post("/v1/:app/sync", async (c) => {
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((e, c) => {
   if (e instanceof TooMany) return c.json({ error: "too_many_items" }, 413);
+  if (e instanceof TooLarge) return c.json({ error: "too_large" }, 413);
   console.error(e);
   return c.json({ error: "server" }, 500);
 });

@@ -2,7 +2,7 @@ import { createExecutionContext, env as bindings, waitOnExecutionContext } from 
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
 import worker from "../src/index";
-import { PAGE, purge, sync, type Changes, type Item } from "../src/items";
+import { MOST_ITEMS, PAGE, purge, sync, type Changes, type Item } from "../src/items";
 
 let down = false;
 let deleted: { id: string; at: number }[] = [];
@@ -61,6 +61,32 @@ describe("sync", () => {
     expect((await post("a", 0, [])).json.items).toEqual([goal("1", null, 300)]);
     await post("a", 0, [goal("1", "again", 400)]);
     expect((await post("a", 0, [])).json.items).toEqual([goal("1", "again", 400)]);
+  });
+
+  it("gives the later one back to a device whose change lost, though it had heard of it", async () => {
+    const { json } = await post("a", 0, [goal("1", "new", 200)]);
+    const lost = await post("a", json.rev, [goal("1", "old", 100)]);
+    expect(lost.json.items).toEqual([goal("1", "new", 200)]);
+  });
+
+  it("lets a full account change what it has, and add nothing", async () => {
+    await post("a", 0, [goal("1", "x", 1)]);
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+       INSERT INTO item (user_id, app, kind, key, value, at, rev) SELECT 'user-a', 'archive', 'goal', 'k' || i, '{}', 1, i FROM n`,
+    )
+      .bind(MOST_ITEMS)
+      .run();
+    await env.DB.prepare(`UPDATE latest SET rev = ?1`).bind(MOST_ITEMS + 1).run();
+    expect((await post("a", MOST_ITEMS + 1, [goal("1", null, 2), goal("k5", "y", 2)])).status).toBe(200);
+    expect((await post("a", MOST_ITEMS, [goal("1", null, 3), goal("new", "y", 2)])).json.error).toBe("too_many_items");
+  });
+
+  it("says when what is sent is more than the database takes, in bytes", async () => {
+    const items = Array.from({ length: 6 }, (_, i) => goal(`h${i}`, "א".repeat(170_000), 1));
+    const no = await post("a", 0, items);
+    expect([no.status, no.json.error]).toEqual([413, "too_large"]);
+    expect((await post("a", 0, items.slice(0, 5))).status).toBe(200);
   });
 
   it("takes no time later than now: a wrong clock would win for good", async () => {

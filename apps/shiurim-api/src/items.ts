@@ -5,6 +5,8 @@ export const PAGE = 500;
 /** An account's most items in one app: many times what anyone learns, and little to store. */
 export const MOST_ITEMS = 50_000;
 const MOST_VALUE_CHARS = 200_000;
+/** D1 takes no string over 2 MB, and all the items go to it as one. */
+const MOST_BYTES = 1_900_000;
 
 export interface Item {
   kind: string;
@@ -43,15 +45,29 @@ export function parseSync(json: unknown): { since: number; items: Item[] } | nul
 }
 
 export class TooMany extends Error {}
+export class TooLarge extends Error {}
 
-/** Takes a device's changes, and gives what changed since it last asked, its own among them. */
+/**
+ * Takes a device's changes, and gives what changed since it last asked, its own among them: and where a
+ * later change was here already, that one, whatever the device had heard of.
+ */
 export async function sync(db: D1Database, userId: string, app: string, since: number, items: Item[], now: number): Promise<Changes> {
+  const sent = JSON.stringify(items);
+  if (new TextEncoder().encode(sent).length > MOST_BYTES) throw new TooLarge();
   if (items.length > 0) {
     // There are never more items than revs, so few accounts are ever counted.
     const rev = (await db.prepare(`SELECT rev FROM latest WHERE user_id = ?1 AND app = ?2`).bind(userId, app).first<number>("rev")) ?? 0;
     if (rev > MOST_ITEMS) {
-      const n = await db.prepare(`SELECT count(*) AS n FROM item WHERE user_id = ?1 AND app = ?2`).bind(userId, app).first<number>("n");
-      if ((n ?? 0) + items.length > MOST_ITEMS) throw new TooMany();
+      // Only what is new counts: who has too many can still change them.
+      const n = await db
+        .prepare(
+          `SELECT (SELECT count(*) FROM item WHERE user_id = ?1 AND app = ?2) AS n, (
+             SELECT count(*) FROM json_each(?3) AS j WHERE NOT EXISTS (
+               SELECT 1 FROM item WHERE user_id = ?1 AND app = ?2 AND kind = j.value ->> 'kind' AND key = j.value ->> 'key')) AS more`,
+        )
+        .bind(userId, app, sent)
+        .first<{ n: number; more: number }>();
+      if (n && n.more > 0 && n.n + n.more > MOST_ITEMS) throw new TooMany();
     }
   }
   const read = db
@@ -70,10 +86,12 @@ export async function sync(db: D1Database, userId: string, app: string, since: n
                SELECT ?1, ?2, j.value ->> 'kind', j.value ->> 'key', j.value ->> 'value', min(j.value ->> 'at', ?4), latest.rev + 1 + j.key
                FROM json_each(?3) AS j, latest
                WHERE latest.user_id = ?1 AND latest.app = ?2
-               ON CONFLICT (user_id, app, kind, key) DO UPDATE SET value = excluded.value, at = excluded.at, rev = excluded.rev
-               WHERE excluded.at > item.at`,
+               ON CONFLICT (user_id, app, kind, key) DO UPDATE SET
+                 value = CASE WHEN excluded.at > item.at THEN excluded.value ELSE item.value END,
+                 at = max(excluded.at, item.at),
+                 rev = excluded.rev`,
             )
-            .bind(userId, app, JSON.stringify(items), now),
+            .bind(userId, app, sent, now),
           db.prepare(`UPDATE latest SET rev = rev + ?3 WHERE user_id = ?1 AND app = ?2`).bind(userId, app, items.length),
           latest,
           read,
