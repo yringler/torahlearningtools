@@ -360,6 +360,61 @@ main { flex: 1; padding-bottom: 2.5rem; }
 }
 .archive-note a { color: var(--brand); }
 
+/* The Chassidus shiurim: the archive, its collections and their app, together */
+.group {
+  margin-top: 2.5rem;
+  padding: 1.75rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 6px);
+  background: color-mix(in srgb, var(--shiurim-soft) 55%, transparent);
+}
+.group-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.4rem, 4vw, 1.75rem);
+  line-height: 1.2;
+  margin: 0;
+  color: var(--shiurim);
+}
+@media (min-width: 44rem) {
+  .group { padding: 2rem 1.75rem 1.75rem; }
+}
+
+/* An app of ours: what it is for, and its store link */
+.in-app .app-promo { display: none; }
+.hero-app { margin: 1rem 0 0; }
+.hero-app a { display: inline-block; padding-block: 0.6rem; color: var(--brand); font-weight: 700; }
+.app-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.group .app-band { --accent: var(--shiurim); margin-top: 1.25rem; }
+.section--app { margin-top: 2.5rem; scroll-margin-top: 1rem; }
+.section--app .app-band { --accent: var(--brand); padding: 1.5rem; }
+.app-icon { flex: none; width: 4.5rem; height: 4.5rem; border-radius: 16px; }
+.app-words { flex: 1 1 18rem; min-width: 0; }
+.app-words p { margin: 0.35rem 0 0; color: var(--muted); }
+.app-words a { color: var(--accent); }
+.app-title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; line-height: 1.2; }
+.app-get {
+  flex: 0 1 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 3rem; padding: 0.6rem 1.4rem;
+  border-radius: 999px;
+  background: var(--accent); color: var(--surface);
+  font-weight: 700; text-align: center; text-decoration: none;
+}
+.app-get:hover { text-decoration: underline; }
+.app-get:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 43.99rem) { .app-get { flex-basis: 100%; } }
+
 /* Tzivos Hashem missions: beta, unofficial */
 .badge {
   display: inline-block;
