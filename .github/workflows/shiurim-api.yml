@@ -1,0 +1,59 @@
+name: "shiurim-api: test and deploy"
+# Runs only when apps/shiurim-api (or this file, or the deploy script) changes. main deploys the real Worker; staging deploys
+# the one for trying things out, which has a database of its own.
+on:
+  push:
+    branches: [main, staging]
+    paths:
+      - "apps/shiurim-api/**"
+      - "tools/deploy-worker.mjs"
+      - ".github/workflows/shiurim-api.yml"
+  pull_request:
+    paths:
+      - "apps/shiurim-api/**"
+      - "tools/deploy-worker.mjs"
+      - ".github/workflows/shiurim-api.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shiurim-api-${{ github.event_name }}-${{ github.ref }}
+  # Never a deploy half done.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    working-directory: apps/shiurim-api
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g npm@11.6.2
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
+      - run: npx wrangler deploy --dry-run --env staging
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g npm@11.6.2
+      - run: npm ci
+      - run: npm run typecheck
+      - if: github.ref == 'refs/heads/main'
+        run: node ../../tools/deploy-worker.mjs --needs tlt-accounts
+      - if: github.ref == 'refs/heads/staging'
+        run: node ../../tools/deploy-worker.mjs --env staging --needs tlt-accounts-staging

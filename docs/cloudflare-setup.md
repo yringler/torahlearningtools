@@ -10,6 +10,8 @@ existing Worker.
 | `apps/home` | `torahlearningtools-home` (does not exist yet; the first deploy creates it) | https://torahlearningtools.com | `.github/workflows/home.yml` |
 | `apps/baalpeh` | `baalpeh` (+ D1 database `baalpeh`) | https://byheart.torahlearningtools.com | `.github/workflows/baalpeh.yml` |
 | `apps/cheder-flashcards` | `cheder-flashcards` | https://chederflashcards.torahlearningtools.com | `.github/workflows/cheder-flashcards.yml` |
+| `apps/accounts` | `tlt-accounts` + D1 `tlt-accounts` (the first deploy makes them) | https://accounts.torahlearningtools.com | `.github/workflows/accounts.yml` |
+| `apps/shiurim-api` | `shiurim-api` + D1 `shiurim-user-data` (the first deploy makes them) | https://api.shiurim.torahlearningtools.com | `.github/workflows/shiurim-api.yml` |
 | `apps/stats` | `counterscale` (new; the first deploy creates it) | https://stats.torahlearningtools.com (behind Cloudflare Access) | `.github/workflows/stats.yml`; needs one more secret and the Access setup in [apps/stats/README.md](../apps/stats/README.md) |
 
 Each workflow runs only when files under its own `apps/<name>/` folder (or the workflow file itself)
@@ -62,6 +64,16 @@ All three deploy jobs use `environment: production` and the secrets `CLOUDFLARE_
    Names: `CLOUDFLARE_API_TOKEN` (the token from step 1) and `CLOUDFLARE_ACCOUNT_ID` (step 2).
 3. **Settings → General → Default branch**: make sure it is `main` (switch it with the ⇄ button if
    GitHub picked another branch). The deploy jobs only run for `refs/heads/main`.
+
+### For `accounts` and `shiurim-api`
+
+- One more repository secret, `RESEND_API_KEY`: a [Resend](https://resend.com/api-keys) key that may send from
+  `mail.torahlearningtools.com`, the domain By Heart sends from. The first deploy stops without it.
+- Both also deploy from the `staging` branch, to `tlt-accounts-staging` and `shiurim-api-staging`, with databases of their
+  own. If the `production` environment allows only `main`, add `staging` to it.
+- The token needs what step 1 lists: D1 → Edit makes the databases, and Workers Routes → Edit on the zone makes the
+  hostnames (`accounts`, `accounts-staging`, `api.shiurim`, `api-staging.shiurim`). Cloudflare's free certificate covers one
+  level of subdomain; Workers custom domains get a certificate of their own, so the two-level ones work.
 
 ## 4. First deploy
 
