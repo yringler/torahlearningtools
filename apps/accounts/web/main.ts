@@ -9,6 +9,7 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { APPS, appLinkPath, isPhoneApp, PHONE_APPS } from "../src/apps";
+import { returnTo } from "../src/returnTo";
 import { currentLang, saveLang, words } from "./words";
 
 const lang = currentLang();
@@ -105,7 +106,9 @@ function button(text: string, cls: string, action: () => unknown): HTMLButtonEle
 
 // Signing in
 
-function signInPage(o: { email?: string; note?: string; then: () => void }): void {
+/** `to`: the page that the link in the email goes on to, for it may open in another tab or browser, which knows nothing of `then`. */
+function signInPage(o: { email?: string; note?: string; to?: URL | null; then: () => void }): void {
+  const ask = (email: string): Promise<unknown> => api("/api/code", { email, lang, ...(o.to ? { to: o.to.href } : {}) });
   const error = el("p", { id: "email-error", class: "error", role: "alert" }, "");
   const input = el("input", {
     id: "email", type: "email", dir: "ltr", autocomplete: "username webauthn", inputmode: "email", autocapitalize: "none",
@@ -134,12 +137,12 @@ function signInPage(o: { email?: string; note?: string; then: () => void }): voi
     input.removeAttribute("aria-invalid");
     const email = input.value;
     try {
-      await api("/api/code", { email, lang });
+      await ask(email);
       codePage({
         title: w.checkEmail,
         email: email.trim(),
         help: w.codeHelp,
-        resend: () => api("/api/code", { email, lang }),
+        resend: () => ask(email),
         check: (code) => api("/api/sign-in", { email, code }),
         done: o.then,
         change: () => signInPage({ ...o, email }),
@@ -317,19 +320,22 @@ async function confirmPage(): Promise<void> {
   history.replaceState(null, "", "/confirm");
   const email = given.get("e") ?? "";
   const code = given.get("c") ?? "";
-  const dead = (): void => signInPage({ note: w.linkDead, email, then: () => go("/account") });
+  const to = returnTo(given.get("to"));
+  const done = (): void => (to ? location.replace(to) : go("/account"));
+  const dead = (): void => signInPage({ note: w.linkDead, email, to, then: done });
   if (!email || !/^\d{6}$/.test(code)) return dead();
   const now = await api<Account>("/api/account").catch(() => null);
-  if (now?.email === email) return go("/account");
+  if (now?.email === email) return done();
   const error = el("p", { class: "error", role: "alert" }, "");
   show(
     w.confirmTitle,
     el("p", { class: "address" }, ltr(email)),
     now && el("p", {}, w.confirmSwitch, " ", ltr(now.email)),
+    to && to.origin !== location.origin && el("p", {}, w.continueTo(to.hostname)),
     button(w.signIn, "main wide", async () => {
       try {
         await api("/api/sign-in", { email, code });
-        go("/account");
+        done();
       } catch (e) {
         if (e instanceof ApiError && e.code.startsWith("code_")) dead();
         else error.textContent = message(e);
@@ -497,7 +503,7 @@ async function deletePage(): Promise<void> {
       w.deleteAccount,
       detail,
       view === null && el("p", {}, w.deleteSignIn),
-      view === null && button(w.signIn, "main wide", () => signInPage({ then: () => void deletePage() })),
+      view === null && button(w.signIn, "main wide", () => signInPage({ to: returnTo(`${location.origin}/delete`), then: () => void deletePage() })),
       error,
     );
   }
@@ -526,21 +532,13 @@ async function deletePage(): Promise<void> {
   );
 }
 
-/** The page of another of our sites that sent someone here to sign in (`/sign-in?to=`). No other site is gone to. */
-function siteBefore(): URL | null {
-  const given = new URLSearchParams(location.search).get("to");
-  if (!given || !URL.canParse(given)) return null;
-  const to = new URL(given);
-  const ours = to.protocol === "https:" && !to.port && /(^|\.)torahlearningtools\.com$/.test(to.hostname);
-  return ours ? to : null;
-}
-
 async function signInRoute(): Promise<void> {
-  const to = siteBefore();
+  // The page of another of our sites that sent them here.
+  const to = returnTo(new URLSearchParams(location.search).get("to"));
   if (!to) return signInPage({ then: () => go("/account") });
   // The site shares the cookie, so whoever is signed in here already is there.
   if (await api<Account>("/api/account").catch(() => null)) return location.replace(to);
-  signInPage({ note: w.continueTo(to.hostname), then: () => location.replace(to) });
+  signInPage({ note: w.continueTo(to.hostname), to, then: () => location.replace(to) });
 }
 
 async function route(): Promise<void> {
