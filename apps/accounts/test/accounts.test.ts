@@ -28,6 +28,24 @@ describe("signing in with a code", () => {
     expect(sent[1]?.text).not.toContain("http");
   });
 
+  it("takes the page they came from along in that link, if it is one of ours", async () => {
+    // As long a question as the Ask page takes, in Hebrew.
+    const to = `https://explore.shiurim.torahlearningtools.com/ask?q=${encodeURIComponent("א".repeat(300))}`;
+    const linked = async (body: Record<string, unknown>): Promise<string | null> => {
+      await call("/api/code", body, { "cf-connecting-ip": `8.8.8.${sent.length}` });
+      return new URLSearchParams(/#(\S+)/.exec(sent.at(-1)?.text ?? "")?.[1]).get("to");
+    };
+    expect(await linked({ email: "a@example.com", to })).toBe(to);
+    for (const no of [
+      "https://example.com/", "https://eviltorahlearningtools.com/", "https://torahlearningtools.com.example.com/", "http://torahlearningtools.com/",
+      "https://torahlearningtools.com@example.com/", "https://a:b@torahlearningtools.com/", "javascript:alert(1)//torahlearningtools.com", "/ask", 5, `${to}${"x".repeat(1200)}`,
+    ]) {
+      expect(await linked({ email: "a@example.com", to: no })).toBeNull();
+      expect(sent.at(-1)?.text).toContain("/confirm#");
+    }
+    expect(await linked({ email: "a@example.com", app: "emunas", link: true, to })).toBeNull(); // the app is where they came from
+  });
+
   it("puts a link that opens an app in the email of one that asks for it", async () => {
     await call("/api/code", { email: "a@example.com", app: "emunas", link: true });
     expect(sent[0]?.text).toContain(`${BASE}/app/emunas/sign-in#e=a%40example.com&c=${lastCode()}`);

@@ -12,7 +12,8 @@ who sent a request. So a login is fixed, or gets a new way to sign in, in one pl
   first email. No sign-up apart: a new address gets an account when its code is right, and nothing says before then
   whether there was one.
 - **A link** in the same email. Asked for on this site's own page, it signs in the browser that it opens in, which asks
-  first: mail scanners open links. Asked for by a phone app that can open one (`"link": true`), it is that app's own address
+  first: mail scanners open links. Then it goes to the page that they came from (`to`, checked again there), as typing the
+  code does. Asked for by a phone app that can open one (`"link": true`), it is that app's own address
   (`/app/<id>/sign-in`, `appLinkPath`) and opens the app, which signs in with it. Android goes by the app's manifest and
   this site's `assetlinks.json`, an iPhone by its entitlements and this site's `apple-app-site-association`. Where it
   opens as a page instead, that uses nothing up: it shows the code, and on Android a button that opens the app.
@@ -53,7 +54,7 @@ const person = await env.ACCOUNTS.whoIs({ authorization: req.headers.get("author
 - `tellUs({ subject, text })` emails us, at `CONTACT_EMAIL`. The caller limits how often (`shiurim-search`: reported AI answers).
 - `deletedSince(ms)` lists the deleted accounts, for deleting what they had: run it from a cron (`apps/shiurim-api` does).
 
-A site sends people to `/sign-in?to=<its page>` and gets them back signed in. Only https pages of torahlearningtools.com.
+A site sends people to `/sign-in?to=<its page>` and gets them back signed in, by the code or by the link in the email. Only https pages of torahlearningtools.com.
 
 ## Working on it
 

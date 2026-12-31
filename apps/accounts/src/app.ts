@@ -8,6 +8,7 @@ import type { Env } from "./env";
 import { HttpError, originAllowed } from "./http";
 import { CODE_TRIES, CODE_TTL_SEC } from "./options";
 import { limit } from "./rateLimit";
+import { returnTo } from "./returnTo";
 import { reviewCode } from "./review";
 
 type C = Context<{ Bindings: Env }>;
@@ -131,7 +132,7 @@ async function countEmail(c: C, email: string, userId: string | undefined): Prom
 /** Makes the code of `type` for `email` (or takes the one that still works), and emails it. */
 async function emailCode(
   c: C,
-  o: { email: string; type: "sign-in" | "email-verification"; purpose: CodePurpose; lang: Lang; app: string; link?: { path: string; to: LinkTo } | undefined; userId?: string | undefined },
+  o: { email: string; type: "sign-in" | "email-verification"; purpose: CodePurpose; lang: Lang; app: string; link?: { path: string; to: LinkTo; back?: URL | null } | undefined; userId?: string | undefined },
 ): Promise<Response> {
   await countEmail(c, o.email, o.userId);
   let made: { email: string; code: string } | undefined;
@@ -143,7 +144,9 @@ async function emailCode(
   // Nobody reads that mailbox: its code is known already.
   if (reviewCode(c.env, o.email) !== undefined) return c.json({ ok: true, expiresInSec: CODE_TTL_SEC });
   // In the fragment, which no server or log gets to see. No page uses it before it is asked to: mail scanners open links.
-  const link = o.link && { to: o.link.to, href: `${c.env.BASE_URL}${o.link.path}#${new URLSearchParams({ e: o.email, c: made.code }).toString()}` };
+  const given = new URLSearchParams({ e: o.email, c: made.code });
+  if (o.link?.back) given.set("to", o.link.back.href);
+  const link = o.link && { to: o.link.to, href: `${c.env.BASE_URL}${o.link.path}#${given.toString()}` };
   await sendEmail(c.env, o.email, codeEmail({ lang: o.lang, purpose: o.purpose, code: made.code, app: o.app, link }));
   return c.json({ ok: true, expiresInSec: CODE_TTL_SEC });
 }
@@ -201,8 +204,9 @@ app.post("/api/code", async (c) => {
   const appId = isApp(b["app"]) ? b["app"] : "accounts";
   const confirm = b["purpose"] === "confirm";
   // One signs in the browser that it opens in: only for this site's own page. The other opens an app, if that asked for it:
-  // its web version can't be opened, nor can a version from before there were links.
-  const link = appId === "accounts" ? ({ path: "/confirm", to: "browser" } as const) : b["link"] === true ? ({ path: appLinkPath(appId), to: "app" } as const) : undefined;
+  // its web version can't be opened, nor can a version from before there were links. The browser's goes back to the page
+  // that they came from (`to`), as typing the code does.
+  const link = appId === "accounts" ? { path: "/confirm", to: "browser" as const, back: returnTo(b["to"]) } : b["link"] === true ? { path: appLinkPath(appId), to: "app" as const } : undefined;
   const me = confirm ? await createAuth(c.env).api.getSession({ headers: c.req.raw.headers }) : null;
   return emailCode(c, {
     email,
