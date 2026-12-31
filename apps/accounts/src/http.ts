@@ -14,6 +14,9 @@ const list = (text: string): string[] =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** The web apps of `allowed` that may use passkeys: those named in full. (A browser lets only those of the passkeys' domain.) */
+export const webApps = (allowed: string): string[] => list(allowed).filter((entry) => !entry.includes("*"));
+
 /** Whether `origin` is one of `allowed`; a "*" there stands for one host label. */
 export function originAllowed(origin: string, allowed: string): boolean {
   return list(allowed).some((entry) => {

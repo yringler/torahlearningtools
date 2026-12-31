@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { ANDROID_ORIGINS, clientLabel } from "./apps";
 import type { Env } from "./env";
+import { webApps } from "./http";
 import { plugins, session } from "./options";
 
 export type SendCode = (to: { email: string; code: string }) => Promise<void>;
@@ -43,7 +44,7 @@ export function createAuth(env: Env, sendCode: SendCode = () => Promise.reject(n
         rpID: passkeys || new URL(base).hostname,
         rpName: "Torah Learning Tools",
         // An iOS app's own origin is that of the passkeys' domain.
-        origin: [base, ...(passkeys ? [`https://${passkeys}`] : []), ...ANDROID_ORIGINS],
+        origin: [base, ...(passkeys ? [`https://${passkeys}`] : []), ...webApps(env.APP_ORIGINS), ...ANDROID_ORIGINS],
         authenticatorSelection: { residentKey: "required", userVerification: "required" },
       },
     }),
