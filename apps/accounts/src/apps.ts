@@ -23,7 +23,8 @@ export function clientLabel(header: string | null | undefined): string {
  * that Google Play signs it with. That is up to three keys: a post-quantum and a classical one for Android 17 and later, and
  * another classical one for the versions before (Play Console: Protected with Play, Play app signing, with the "previous"
  * keys, or `certificateSha256Hash` in the Play API's generatedapks.list); the first here is the post-quantum one, the third the
- * one for before 17, which Shaar HaYichud's still lacks. iOS goes by the team and the bundle id. After a change here run `npm run app-links`: the sites the passkeys are for say the same (scripts/app-links.mjs).
+ * one for before 17. iOS goes by the team and the bundle id. After a change here run `npm run app-links`: the sites the
+ * passkeys are for say the same (scripts/app-links.mjs).
  */
 export const PHONE_APPS: Record<Exclude<AppId, "accounts">, { android: { package: string; sha256: string[] }; ios: string }> = {
   archive: {
@@ -54,6 +55,7 @@ export const PHONE_APPS: Record<Exclude<AppId, "accounts">, { android: { package
       sha256: [
         "2B:42:D6:0E:9E:C5:E8:D9:64:F6:7D:B9:54:DB:15:7B:1B:00:12:DC:54:E5:82:03:BE:93:2F:9D:16:62:9B:1B",
         "D9:71:93:49:11:C8:B3:E4:4A:C1:A3:C6:60:02:9C:50:C3:EA:BB:07:77:6E:46:CF:48:FF:17:93:74:B9:EB:F8",
+        "F6:93:D9:99:CC:1D:48:3B:41:8C:90:1D:01:BD:99:1E:68:78:2B:04:0E:0B:7A:D4:64:7B:3A:30:8B:E0:CD:10",
       ],
     },
     ios: "25U5MTYA8U.org.yrappdev.shaarhayichud",
