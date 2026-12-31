@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { cleanUp } from "./account";
 import { app } from "./app";
 import { createAuth } from "./auth";
+import { noticeEmail, sendEmail } from "./email";
 import type { Env } from "./env";
 
 export interface Person {
@@ -33,6 +34,14 @@ export class Accounts extends WorkerEntrypoint<Env> {
       .bind(since)
       .all<{ id: string; at: number }>();
     return results;
+  }
+
+  /**
+   * An email to whoever runs these sites (`CONTACT_EMAIL`), for something they should see at once. It counts for no
+   * limit here: the Worker that calls it keeps its own, so that it can't use up the emails people sign in with.
+   */
+  async tellUs(message: { subject: string; text: string }): Promise<void> {
+    await sendEmail(this.env, this.env.CONTACT_EMAIL, noticeEmail(message.subject, message.text));
   }
 }
 

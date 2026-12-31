@@ -39,6 +39,7 @@ const person = await env.ACCOUNTS.whoIs({ authorization: req.headers.get("author
 - `whoIs` makes the session longer, but can't make the browser's cookie so: only this site's account page does. Someone who
   never opens it signs in again after 180 days.
 - When `whoIs` throws, answer 503. A 401 makes the apps say that the device was signed out.
+- `tellUs({ subject, text })` emails us, at `CONTACT_EMAIL`. The caller limits how often (`shiurim-search`: reported AI answers).
 - `deletedSince(ms)` lists the deleted accounts, for deleting what they had: run it from a cron (`apps/shiurim-api` does).
 
 A site sends people to `/sign-in?to=<its page>` and gets them back signed in. Only https pages of torahlearningtools.com.

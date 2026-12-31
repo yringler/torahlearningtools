@@ -70,6 +70,11 @@ export function deletedEmail(lang: Lang, contact: string): Email {
       ]);
 }
 
+/** To ourselves. The text can hold what a stranger wrote: it is shown as text, and no more than so much of it. */
+export function noticeEmail(subject: string, text: string): Email {
+  return render("en", subject.replace(/\s+/g, " ").slice(0, 150), text.slice(0, 20_000).split(/\n{2,}/).map((p) => ({ p })));
+}
+
 export async function sendEmail(env: Env, to: string, email: Email): Promise<void> {
   if (!env.RESEND_API_KEY) {
     if (new URL(env.BASE_URL).hostname !== "localhost") {
