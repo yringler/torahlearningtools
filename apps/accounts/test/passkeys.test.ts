@@ -13,10 +13,10 @@ const options = async (purpose: string, headers: Record<string, string> = {}): P
   expect(a.status).toBe(200);
   return a.json as unknown as Options;
 };
-async function add(token: string, from: string) {
+async function add(token: string, from: string, headers: Record<string, string> = {}) {
   const phone = await device(from, RP);
-  const { options: o, ticket } = await options("add", bearer(token));
-  const done = await call("/api/passkeys/add", { ticket, response: phone.register(o.challenge), name: "Android" }, bearer(token));
+  const { options: o, ticket } = await options("add", { ...bearer(token), ...headers });
+  const done = await call("/api/passkeys/add", { ticket, response: phone.register(o.challenge), name: "Android" }, { ...bearer(token), ...headers });
   return { phone, done };
 }
 
@@ -72,4 +72,20 @@ it("adds one only for who signed in just now", async () => {
   const me = await signIn("dana@example.com");
   await env.DB.prepare(`UPDATE session SET createdAt = ?1`).bind(new Date(Date.now() - 3600_000).toISOString()).run();
   expect(await call("/api/passkeys/options", { purpose: "add" }, bearer(me.token))).toMatchObject({ status: 403, json: { error: "not_fresh" } });
+});
+
+it("works in a web app that is named in full, made wherever the browser offers", async () => {
+  const web = { origin: "https://app.example.com" };
+  const me = await signIn("dana@example.com");
+  const { options: asked } = await options("add", { ...bearer(me.token), ...web });
+  expect(asked).not.toHaveProperty("authenticatorSelection.authenticatorAttachment");
+  const { phone, done } = await add(me.token, web.origin, web);
+  expect(done).toMatchObject({ status: 200, json: { ok: true } });
+  const { options: o, ticket } = await options("sign-in", web);
+  const a = await call("/api/passkeys/sign-in", { ticket, response: await phone.signIn(o.challenge) }, { ...web, "x-tlt-client": "archive/web" });
+  expect(a.json).toMatchObject({ email: "dana@example.com", userId: me.userId });
+
+  // A preview may call, but its passkeys aren't taken.
+  const preview = "https://pr-1.preview.example";
+  expect((await add(me.token, preview, { origin: preview })).done).toMatchObject({ status: 400, json: { error: "passkey_failed" } });
 });
