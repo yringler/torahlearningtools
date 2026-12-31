@@ -11,8 +11,11 @@ who sent a request. So a login is fixed, or gets a new way to sign in, in one pl
 - **A six-digit code by email**: 15 minutes, 5 tries. Asking again sends the same code, since people type the one from the
   first email. No sign-up apart: a new address gets an account when its code is right, and nothing says before then
   whether there was one.
-- **A link**, only in emails asked for on this site's own page, since it signs in the browser that it opens in. It asks
-  before it does anything: mail scanners open links.
+- **A link** in the same email. Asked for on this site's own page, it signs in the browser that it opens in, which asks
+  first: mail scanners open links. Asked for by a phone app that can open one (`"link": true`), it is that app's own address
+  (`/app/<id>/sign-in`, `appLinkPath`) and opens the app, which signs in with it. Android goes by the app's manifest and
+  this site's `assetlinks.json`, an iPhone by its entitlements and this site's `apple-app-site-association`. Where it
+  opens as a page instead, that uses nothing up: it shows the code, and on Android a button that opens the app.
 - **A passkey**, added on the account page. They belong to `torahlearningtools.com` (`PASSKEY_DOMAIN`), never to be changed.
   The phone apps use the same ones (`/api/passkeys/*`), if they are in `PHONE_APPS` (`src/apps.ts`): by that this Worker
   knows an app's passkeys, and torahlearningtools.com vouches for the app, in two files of `apps/home`. For a new app, or a
