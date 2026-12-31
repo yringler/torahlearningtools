@@ -3,6 +3,7 @@ import { ANDROID_ORIGINS, clientLabel } from "./apps";
 import type { Env } from "./env";
 import { webApps } from "./http";
 import { plugins, session } from "./options";
+import { reviewCode } from "./review";
 
 export type SendCode = (to: { email: string; code: string }) => Promise<void>;
 
@@ -40,6 +41,7 @@ export function createAuth(env: Env, sendCode: SendCode = () => Promise.reject(n
     telemetry: { enabled: false },
     plugins: plugins({
       sendCode: ({ email, otp }) => sendCode({ email, code: otp }),
+      fixedCode: (email) => reviewCode(env, email),
       passkey: {
         rpID: passkeys || new URL(base).hostname,
         rpName: "Torah Learning Tools",

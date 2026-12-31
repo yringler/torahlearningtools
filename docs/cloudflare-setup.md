@@ -69,6 +69,8 @@ All three deploy jobs use `environment: production` and the secrets `CLOUDFLARE_
 
 - One more repository secret, `RESEND_API_KEY`: a [Resend](https://resend.com/api-keys) key that may send from
   `mail.torahlearningtools.com`, the domain By Heart sends from. The first deploy stops without it.
+- Optional, for `accounts`: the repository secret `REVIEW_CODE`, six digits, the fixed code of the account that the app stores'
+  reviewers sign in with (`apps/accounts/README.md`). It takes effect at the next deploy.
 - Both also deploy from the `staging` branch, to `tlt-accounts-staging` and `shiurim-api-staging`, with databases of their
   own. If the `production` environment allows only `main`, add `staging` to it.
 - The token needs what step 1 lists: D1 → Edit makes the databases, and Workers Routes → Edit on the zone makes the

@@ -18,4 +18,8 @@ export interface Env {
   /** Secrets. Without RESEND_API_KEY only localhost works: it prints its emails. */
   AUTH_SECRET: string;
   RESEND_API_KEY?: string;
+  /** The address that a store's reviewers sign in with, by a code that never changes (review.ts); "" for none. */
+  REVIEW_EMAIL: string;
+  /** Secret: that code, six digits. Without it the address is like any other. */
+  REVIEW_CODE?: string;
 }

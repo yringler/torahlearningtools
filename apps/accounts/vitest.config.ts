@@ -18,6 +18,8 @@ export default defineConfig({
           APP_ORIGINS: "https://app.example.com,https://*.preview.example",
           AUTH_SECRET: "test-secret-0123456789abcdef0123456789abcdef",
           RESEND_API_KEY: "test",
+          REVIEW_EMAIL: "review@example.com",
+          REVIEW_CODE: "246810",
           // Few enough to use up within a test's five seconds on a slow machine.
           MAX_EMAILS_PER_DAY: "60",
         },

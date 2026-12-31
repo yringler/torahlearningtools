@@ -23,6 +23,12 @@ who sent a request. So a login is fixed, or gets a new way to sign in, in one pl
   and named in full in `APP_ORIGINS`; staging's are for its own host, which lets the staging web app use them by
   `/.well-known/webauthn` (`scripts/build-web.mjs`).
 
+- **The stores' reviewers** can't get our emails, and Google wants a login that needs none: `REVIEW_EMAIL` (`wrangler.jsonc`)
+  signs in with the code in the secret `REVIEW_CODE`, always the same, and is sent no email (`src/review.ts`). It is an
+  ordinary account otherwise. To change the code, change the repository secret, deploy, and correct it in Play Console (App
+  content, Sign in details) and App Store Connect. To end it, empty `REVIEW_EMAIL`: removing only the repository secret leaves
+  the Worker's.
+
 Emails are counted (`countEmail` in `src/app.ts`) so that nobody can keep someone else out by asking for codes in their
 name, or use up the day's emails: half of `MAX_EMAILS_PER_DAY` is for addresses that have an account.
 

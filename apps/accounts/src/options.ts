@@ -14,7 +14,7 @@ export const session = {
   additionalFields: { client: { type: "string", required: false, input: false } },
 } as const;
 
-export const plugins = (o: { sendCode: EmailOTPOptions["sendVerificationOTP"]; passkey: PasskeyOptions }) => [
+export const plugins = (o: { sendCode: EmailOTPOptions["sendVerificationOTP"]; fixedCode?: (email: string) => string | undefined; passkey: PasskeyOptions }) => [
   emailOTP({
     otpLength: 6,
     expiresIn: CODE_TTL_SEC,
@@ -23,6 +23,8 @@ export const plugins = (o: { sendCode: EmailOTPOptions["sendVerificationOTP"]; p
     resendStrategy: "reuse",
     storeOTP: "encrypted",
     sendVerificationOTP: o.sendCode,
+    // Undefined leaves it to better-auth, which makes a random one.
+    generateOTP: ({ email }) => o.fixedCode?.(email),
   }),
   passkey(o.passkey),
   bearer({ requireSignature: true }),
