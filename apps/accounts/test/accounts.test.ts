@@ -211,6 +211,15 @@ describe("the account", () => {
     expect((await signIn("o@example.com")).userId).not.toBe(me.userId);
   });
 
+  it("emails us what another Worker has to tell, as text", async () => {
+    const service = new Accounts(createExecutionContext(), env);
+    await service.tellUs({ subject: "An answer\nwas reported", text: "Question: <b>why?</b>\n\nAnswer: because" });
+    expect(sent).toMatchObject([{ to: [env.CONTACT_EMAIL], subject: "An answer was reported", text: "Question: <b>why?</b>\n\nAnswer: because\n" }]);
+    expect((sent[0] as unknown as { html: string }).html).toContain("&lt;b&gt;why?");
+    resendAnswers(500);
+    await expect(service.tellUs({ subject: "x", text: "y" })).rejects.toThrow();
+  });
+
   it("cleans up what is past", async () => {
     const me = await signIn("q@example.com");
     await env.DB.prepare(`UPDATE limits SET expires_at = 1`).run();
