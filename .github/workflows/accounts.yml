@@ -1,0 +1,62 @@
+name: "accounts: test and deploy"
+# Runs only when apps/accounts (or this file, or the deploy script) changes. main deploys the real Worker; staging deploys
+# the one for trying things out, which has a database of its own.
+on:
+  push:
+    branches: [main, staging]
+    paths:
+      - "apps/accounts/**"
+      - "tools/deploy-worker.mjs"
+      - ".github/workflows/accounts.yml"
+  pull_request:
+    paths:
+      - "apps/accounts/**"
+      # Made from src/apps.ts, which the build checks.
+      - "apps/home/public/.well-known/**"
+      - "tools/deploy-worker.mjs"
+      - ".github/workflows/accounts.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: accounts-${{ github.ref }}
+  # Never a deploy half done.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    working-directory: apps/accounts
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g npm@11.6.2
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
+      - run: npx wrangler deploy --dry-run --env staging
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g npm@11.6.2
+      - run: npm ci
+      - run: npm run build
+      - if: github.ref == 'refs/heads/main'
+        run: node ../../tools/deploy-worker.mjs --generate AUTH_SECRET --give RESEND_API_KEY
+      - if: github.ref == 'refs/heads/staging'
+        run: node ../../tools/deploy-worker.mjs --env staging --generate AUTH_SECRET --give RESEND_API_KEY

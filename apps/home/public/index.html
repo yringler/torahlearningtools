@@ -14,6 +14,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Frank+Ruhl+Libre:wght@500;700&family=Nunito:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <!-- Inside our own apps the app promotion is hidden: the reader already has an app, and links to a store don't open there. -->
+  <script>
+    if ("TLTFamily" in window || /TorahLearningTools(Android|Family)\//.test(navigator.userAgent)) document.documentElement.classList.add("in-app");
+  </script>
   <!-- Page views for stats.torahlearningtools.com (Counterscale, torahlearningtools repo apps/stats):
        no cookies, nothing personal. Site ID = host. Not on other hosts (local, previews), not in our apps. -->
   <script>
@@ -43,6 +47,7 @@
       </svg>
       <h1>Torah Learning Tools</h1>
       <p class="tagline">Small, friendly tools to help you learn&nbsp;&mdash; and remember&nbsp;&mdash; what you learn.</p>
+      <p class="hero-app app-promo"><a href="#app">No browser on your phone or tablet? There&rsquo;s an app for that <span aria-hidden="true">&darr;</span></a></p>
     </div>
   </header>
 
@@ -191,26 +196,57 @@
             <span class="card-cta" aria-hidden="true">Search the archive <span class="arrow">&rarr;</span></span>
           </a>
         </li>
-        <li>
-          <a class="card card--shiurim" href="https://shiurim.torahlearningtools.com/">
-            <span class="card-hebrew" lang="he" dir="rtl">שִׁעוּרִים</span>
-            <span class="card-title">Chassidus Shiurim Archive</span>
-            <span class="card-text">Over 30,000 recorded shiurim in Chassidus by more than 200 speakers. Search, browse by sefer, parsha and date, and listen, in English or Hebrew.</span>
-            <span class="card-cta" aria-hidden="true">Browse the shiurim <span class="arrow">&rarr;</span></span>
-          </a>
-        </li>
-        <li>
-          <a class="card card--collections" href="https://collections.shiurim.torahlearningtools.com/">
-            <span class="card-hebrew" lang="he" dir="rtl">אוֹסָפִים</span>
-            <span class="card-title">Shiurim Collections</span>
-            <span class="card-text">Small sites drawn from the shiurim archive, each built around one reason to listen: today&rsquo;s learning, a sefer from start to finish, the Rebbe&rsquo;s own voice.</span>
-            <span class="card-cta" aria-hidden="true">Pick a collection <span class="arrow">&rarr;</span></span>
-          </a>
-        </li>
       </ul>
       <p class="archive-note">Kids&rsquo; Stories, Bedtime Stories and Story Library are built from the
         <a href="https://rabbigoldsteinstories.torahlearningtools.com/">Rabbi Goldstein Stories</a> archive:
         Uncle Yossi&rsquo;s radio show <i>Tzivos Hashem on the Air</i> and Rabbi Chaim Levi Goldstein&rsquo;s stories.</p>
+
+      <div class="group" role="group" aria-labelledby="chassidus-heading">
+        <div class="section-head">
+          <h3 class="group-title" id="chassidus-heading">Chassidus shiurim</h3>
+          <p class="section-sub">One library of recorded shiurim: the whole archive, or a small collection to start from.</p>
+        </div>
+        <ul class="cards" role="list">
+          <li>
+            <a class="card card--shiurim" href="https://shiurim.torahlearningtools.com/">
+              <span class="card-hebrew" lang="he" dir="rtl">שִׁעוּרִים</span>
+              <span class="card-title">Chassidus Shiurim Archive</span>
+              <span class="card-text">Over 30,000 recorded shiurim in Chassidus by more than 200 speakers. Search, browse by sefer, parsha and date, and listen, in English or Hebrew.</span>
+              <span class="card-cta" aria-hidden="true">Browse the shiurim <span class="arrow">&rarr;</span></span>
+            </a>
+          </li>
+          <li>
+            <a class="card card--collections" href="https://collections.shiurim.torahlearningtools.com/">
+              <span class="card-hebrew" lang="he" dir="rtl">אוֹסָפִים</span>
+              <span class="card-title">Shiurim Collections</span>
+              <span class="card-text">Small sites drawn from the shiurim archive, each built around one reason to listen: today&rsquo;s learning, a sefer from start to finish, the Rebbe&rsquo;s own voice.</span>
+              <span class="card-cta" aria-hidden="true">Pick a collection <span class="arrow">&rarr;</span></span>
+            </a>
+          </li>
+        </ul>
+        <div class="app-band app-promo" role="group" aria-labelledby="chassidus-app-heading">
+          <img class="app-icon" src="chassidus-app.webp" width="72" height="72" alt="">
+          <div class="app-words">
+            <h4 class="app-title" id="chassidus-app-heading">Chassidus Archive, the app</h4>
+            <p>Learning Chassidus? This is the app made for it. The shiurim, notes on thousands of them, and the
+              seforim they teach. Listen with the screen off, and download shiurim to hear without a connection.</p>
+          </div>
+          <a class="app-get" href="https://play.google.com/store/apps/details?id=com.torahlearningtools.archive" aria-label="Chassidus Archive on Google Play">Get it on Google Play</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--app app-promo" id="app" aria-labelledby="app-heading">
+      <div class="app-band">
+        <div class="app-words">
+          <h2 class="app-title" id="app-heading">No browser on your phone or tablet?</h2>
+          <p>The Torah Learning Tools app has By Heart, Cheder Flashcards, the stories and the Chassidus shiurim in one
+            place. They are the same as on the web, for a device that is safer without a browser: links to other
+            websites don&rsquo;t open in it. Parents can add a PIN and daily time limits.</p>
+          <p class="app-aside">Mainly want the Chassidus shiurim? Get <a href="#chassidus-app-heading">the app made for them</a> instead.</p>
+        </div>
+        <a class="app-get" href="https://play.google.com/store/apps/details?id=com.torahlearningtools.family" aria-label="Torah Learning Tools on Google Play">Get it on Google Play</a>
+      </div>
     </section>
   </main>
 
