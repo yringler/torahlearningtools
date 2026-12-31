@@ -1,9 +1,9 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 import { Hono, type Context } from "hono";
 import { accountView, deleteAccount } from "./account";
-import { APPS, isApp } from "./apps";
+import { APPS, appLinkPath, isApp } from "./apps";
 import { createAuth } from "./auth";
-import { codeEmail, deletedEmail, sendEmail, type CodePurpose, type Lang } from "./email";
+import { codeEmail, deletedEmail, sendEmail, type CodePurpose, type Lang, type LinkTo } from "./email";
 import type { Env } from "./env";
 import { HttpError, originAllowed } from "./http";
 import { CODE_TRIES, CODE_TTL_SEC } from "./options";
@@ -130,7 +130,7 @@ async function countEmail(c: C, email: string, userId: string | undefined): Prom
 /** Makes the code of `type` for `email` (or takes the one that still works), and emails it. */
 async function emailCode(
   c: C,
-  o: { email: string; type: "sign-in" | "email-verification"; purpose: CodePurpose; lang: Lang; app: string; link: boolean; userId?: string | undefined },
+  o: { email: string; type: "sign-in" | "email-verification"; purpose: CodePurpose; lang: Lang; app: string; link?: { path: string; to: LinkTo } | undefined; userId?: string | undefined },
 ): Promise<Response> {
   await countEmail(c, o.email, o.userId);
   let made: { email: string; code: string } | undefined;
@@ -139,8 +139,8 @@ async function emailCode(
   });
   await auth.api.sendVerificationOTP({ body: { email: o.email, type: o.type }, headers: c.req.raw.headers });
   if (!made) throw new HttpError(502, "email_failed");
-  // In the fragment, which no server or log gets to see. The page asks before it uses it: mail scanners open links.
-  const link = o.link ? `${c.env.BASE_URL}/confirm#${new URLSearchParams({ e: o.email, c: made.code }).toString()}` : undefined;
+  // In the fragment, which no server or log gets to see. No page uses it before it is asked to: mail scanners open links.
+  const link = o.link && { to: o.link.to, href: `${c.env.BASE_URL}${o.link.path}#${new URLSearchParams({ e: o.email, c: made.code }).toString()}` };
   await sendEmail(c.env, o.email, codeEmail({ lang: o.lang, purpose: o.purpose, code: made.code, app: o.app, link }));
   return c.json({ ok: true, expiresInSec: CODE_TTL_SEC });
 }
@@ -196,15 +196,18 @@ app.post("/api/code", async (c) => {
   const b = await body(c);
   const email = emailOf(b["email"]);
   const appId = isApp(b["app"]) ? b["app"] : "accounts";
-  const me = b["purpose"] === "confirm" ? await createAuth(c.env).api.getSession({ headers: c.req.raw.headers }) : null;
+  const confirm = b["purpose"] === "confirm";
+  // One signs in the browser that it opens in: only for this site's own page. The other opens an app, if that asked for it:
+  // its web version can't be opened, nor can a version from before there were links.
+  const link = appId === "accounts" ? ({ path: "/confirm", to: "browser" } as const) : b["link"] === true ? ({ path: appLinkPath(appId), to: "app" } as const) : undefined;
+  const me = confirm ? await createAuth(c.env).api.getSession({ headers: c.req.raw.headers }) : null;
   return emailCode(c, {
     email,
     type: "sign-in",
-    purpose: b["purpose"] === "confirm" ? "confirm" : "sign-in",
+    purpose: confirm ? "confirm" : "sign-in",
     lang: langOf(b["lang"]),
     app: APPS[appId],
-    // Only for this site's own page: a link signs in the browser that it opens in, not an app.
-    link: appId === "accounts" && b["purpose"] !== "confirm",
+    link: confirm ? undefined : link,
     userId: me?.user.email === email ? me.user.id : undefined,
   });
 });
@@ -289,7 +292,6 @@ app.post("/api/delete/code", async (c) => {
     purpose: "delete",
     lang: langOf(b["lang"]),
     app: APPS.accounts,
-    link: false,
     userId: s.user.id,
   });
 });

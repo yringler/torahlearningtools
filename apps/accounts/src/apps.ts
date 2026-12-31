@@ -47,6 +47,14 @@ export const PHONE_APPS: Record<Exclude<AppId, "accounts">, { android: { package
   },
 };
 
+/**
+ * Where a link in an email opens an app: each has an address of its own here, so that a phone with two of them opens the
+ * right one. Only an app that says it can open it is sent one. In the apps' manifests and in Apple's file: never change it.
+ */
+export const appLinkPath = (id: string): string => `/app/${id}/sign-in`;
+
+export const isPhoneApp = (id: string): id is keyof typeof PHONE_APPS => Object.hasOwn(PHONE_APPS, id);
+
 /** What an Android app's passkeys give as their origin: its signing key's hash. (An iOS app's is the passkeys' domain.) */
 export const ANDROID_ORIGINS: string[] = Object.values(PHONE_APPS).flatMap(({ android }) =>
   android.sha256.map((hex) => {

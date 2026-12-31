@@ -4,6 +4,9 @@ import { HttpError } from "./http";
 export type Lang = "en" | "he";
 export type CodePurpose = "sign-in" | "confirm" | "delete";
 
+/** What a link in the email signs in. */
+export type LinkTo = "browser" | "app";
+
 export interface Email {
   subject: string;
   text: string;
@@ -34,27 +37,53 @@ function render(lang: Lang, subject: string, parts: Part[]): Email {
   };
 }
 
-export function codeEmail(o: { lang: Lang; purpose: CodePurpose; code: string; app: string; link?: string | undefined }): Email {
-  const { code, app } = o;
+export function codeEmail(o: { lang: Lang; purpose: CodePurpose; code: string; app: string; link?: { to: LinkTo; href: string } | undefined }): Email {
+  const { code, app, link } = o;
   if (o.lang === "he") {
+    const end: Part[] = [
+      { p: "אין למסור את הקוד לאיש. אם לא ביקשת קוד, אפשר להתעלם מהודעה זו." },
+      ...(o.purpose === "sign-in" ? [{ p: `הכניסה אל \u2068${app}\u2069 היא בחשבון Torah Learning Tools.` }] : []),
+    ];
     const subject = o.purpose === "delete" ? `קוד למחיקת החשבון: ${code}` : `קוד הכניסה: ${code}`;
+    if (link?.to === "app") {
+      return render("he", subject, [
+        { p: `כניסה אל \u2068${app}\u2069, בטלפון או בטאבלט שבו התבקשה:` },
+        { button: "כניסה", href: link.href },
+        { p: "או בהקלדת הקוד במסך שבו התבקש:" },
+        { code },
+        { p: "הכפתור והקוד תקפים ל־15 דקות." },
+        ...end,
+      ]);
+    }
     return render("he", subject, [
       { p: o.purpose === "delete" ? "הקוד למחיקת החשבון:" : o.purpose === "confirm" ? "הקוד לאישור הזהות:" : `הקוד לכניסה אל \u2068${app}\u2069:` },
       { code },
       { p: "יש להקליד אותו במסך שבו התבקש. הקוד תקף ל־15 דקות." },
-      ...(o.link ? [{ p: "אפשר גם להיכנס בלחיצה על הכפתור, בדפדפן שבו הוא נפתח:" }, { button: "כניסה", href: o.link }] : []),
-      { p: "אין למסור את הקוד לאיש. אם לא ביקשת קוד, אפשר להתעלם מהודעה זו." },
-      ...(o.purpose === "sign-in" ? [{ p: `הכניסה אל \u2068${app}\u2069 היא בחשבון Torah Learning Tools.` }] : []),
+      ...(link ? [{ p: "אפשר גם להיכנס בלחיצה על הכפתור, בדפדפן שבו הוא נפתח:" }, { button: "כניסה", href: link.href }] : []),
+      ...end,
     ]);
   }
   const subject = o.purpose === "delete" ? `${code} is your code to delete your account` : `${code} is your sign-in code`;
+  const end: Part[] = [
+    { p: "Never give this code to anyone. If you didn't ask for it, you can ignore this email." },
+    ...(o.purpose === "sign-in" ? [{ p: `${app} uses a Torah Learning Tools account.` }] : []),
+  ];
+  if (link?.to === "app") {
+    return render("en", subject, [
+      { p: `Sign in to ${app}, on the phone or tablet where you asked to:` },
+      { button: "Sign in", href: link.href },
+      { p: "Or type this code on the screen where you asked for it:" },
+      { code },
+      { p: "The button and the code work for 15 minutes." },
+      ...end,
+    ]);
+  }
   return render("en", subject, [
     { p: o.purpose === "delete" ? "Your code to delete your account:" : o.purpose === "confirm" ? "Your code to confirm it's you:" : `Your code to sign in to ${app}:` },
     { code },
     { p: "Type it on the screen where you asked for it. It works for 15 minutes." },
-    ...(o.link ? [{ p: "Or sign in with this button, in the browser where you open it:" }, { button: "Sign in", href: o.link }] : []),
-    { p: "Never give this code to anyone. If you didn't ask for it, you can ignore this email." },
-    ...(o.purpose === "sign-in" ? [{ p: `${app} uses a Torah Learning Tools account.` }] : []),
+    ...(link ? [{ p: "Or sign in with this button, in the browser where you open it:" }, { button: "Sign in", href: link.href }] : []),
+    ...end,
   ]);
 }
 
