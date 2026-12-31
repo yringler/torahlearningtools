@@ -1,12 +1,13 @@
 // Deploys the Worker of the current folder, making what it needs the first time: its D1 databases, and the secrets
 // that are made rather than given. Run by .github/workflows/accounts.yml and shiurim-api.yml.
 //
-//   node ../../tools/deploy-worker.mjs [--env staging] [--generate AUTH_SECRET] [--give RESEND_API_KEY] [--needs tlt-accounts]
+//   node ../../tools/deploy-worker.mjs [--env staging] [--generate AUTH_SECRET] [--give RESEND_API_KEY] [--maybe REVIEW_CODE] [--needs tlt-accounts]
 //
 // --generate  a secret made here once, if the Worker has none yet. It is never changed after: that would sign
 //             everybody out.
 // --give      a secret taken from the environment variable of that name; the deploy stops when it is missing and the
 //             Worker doesn't have it either.
+// --maybe     the same, but the deploy goes on without it.
 // --needs     a Worker that a service binding points at: waits for it, since on the first push both deploy at once.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -16,7 +17,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 const { values: opt } = parseArgs({
-  options: { env: { type: "string" }, generate: { type: "string" }, give: { type: "string" }, needs: { type: "string" } },
+  options: { env: { type: "string" }, generate: { type: "string" }, give: { type: "string" }, maybe: { type: "string" }, needs: { type: "string" } },
 });
 const wrangler = (args, o = {}) => execFileSync("npx", ["wrangler", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], ...o });
 const quiet = { stdio: ["ignore", "pipe", "pipe"] };
@@ -66,6 +67,7 @@ try {
       else if (!there.includes(opt.give)) throw new Error(`The repository secret ${opt.give} is not set, and the Worker has none`);
     }
   }
+  if (opt.maybe && process.env[opt.maybe]) secrets[opt.maybe] = process.env[opt.maybe];
   if (opt.needs) {
     for (let i = 0; ; i++) {
       try {

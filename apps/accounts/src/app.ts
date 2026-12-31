@@ -8,6 +8,7 @@ import type { Env } from "./env";
 import { HttpError, originAllowed } from "./http";
 import { CODE_TRIES, CODE_TTL_SEC } from "./options";
 import { limit } from "./rateLimit";
+import { reviewCode } from "./review";
 
 type C = Context<{ Bindings: Env }>;
 
@@ -139,6 +140,8 @@ async function emailCode(
   });
   await auth.api.sendVerificationOTP({ body: { email: o.email, type: o.type }, headers: c.req.raw.headers });
   if (!made) throw new HttpError(502, "email_failed");
+  // Nobody reads that mailbox: its code is known already.
+  if (reviewCode(c.env, o.email) !== undefined) return c.json({ ok: true, expiresInSec: CODE_TTL_SEC });
   // In the fragment, which no server or log gets to see. No page uses it before it is asked to: mail scanners open links.
   const link = o.link && { to: o.link.to, href: `${c.env.BASE_URL}${o.link.path}#${new URLSearchParams({ e: o.email, c: made.code }).toString()}` };
   await sendEmail(c.env, o.email, codeEmail({ lang: o.lang, purpose: o.purpose, code: made.code, app: o.app, link }));
@@ -313,7 +316,8 @@ app.post("/api/delete", async (c) => {
   }
   await deleteAccount(c.env, s.user);
   const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true }).catch(() => ({ headers: new Headers() }));
-  c.executionCtx.waitUntil(sendEmail(c.env, s.user.email, deletedEmail(langOf(b["lang"]), c.env.CONTACT_EMAIL)).catch(() => undefined));
+  if (reviewCode(c.env, s.user.email) === undefined)
+    c.executionCtx.waitUntil(sendEmail(c.env, s.user.email, deletedEmail(langOf(b["lang"]), c.env.CONTACT_EMAIL)).catch(() => undefined));
   const res = c.json({ ok: true });
   for (const cookie of headers.getSetCookie()) res.headers.append("Set-Cookie", cookie);
   return res;
