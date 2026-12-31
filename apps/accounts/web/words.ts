@@ -59,6 +59,11 @@ const en = {
   confirmSwitch: "You're signed in as another address. This will sign that account out:",
   continueTo: (site: string) => `Then you'll go back to ${site}.`,
   linkDead: "This link has expired or was already used. You can get a new one.",
+  appTitle: (app: string) => `Sign in to ${app}`,
+  appOpen: (app: string) => `Open ${app}`,
+  appCode: (app: string) => `Type this code in ${app}, on the screen where you asked for it:`,
+  appOrCode: (app: string) => `Or type this code in ${app}, on the screen where you asked for it:`,
+  appNoCode: (app: string) => `This link is missing its code. Type the code from the email in ${app}.`,
   privacy: "Privacy",
   contact: "Contact",
 };
@@ -125,6 +130,11 @@ const he: Words = {
   confirmSwitch: "כתובת אחרת מחוברת כעת. הפעולה תנתק את החשבון הזה:",
   continueTo: (site: string) => `לאחר הכניסה תהיה חזרה אל ${site}.`,
   linkDead: "תוקף הקישור פג, או שכבר נעשה בו שימוש. אפשר לקבל קישור חדש.",
+  appTitle: (app) => `כניסה אל \u2068${app}\u2069`,
+  appOpen: (app) => `פתיחת \u2068${app}\u2069`,
+  appCode: (app) => `יש להקליד את הקוד הזה באפליקציה \u2068${app}\u2069, במסך שבו התבקש:`,
+  appOrCode: (app) => `אפשר גם להקליד את הקוד הזה באפליקציה \u2068${app}\u2069, במסך שבו התבקש:`,
+  appNoCode: (app) => `הקוד חסר בקישור הזה. יש להקליד באפליקציה \u2068${app}\u2069 את הקוד שבאימייל.`,
   privacy: "פרטיות",
   contact: "יצירת קשר",
 };

@@ -8,6 +8,7 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
+import { APPS, appLinkPath, isPhoneApp, PHONE_APPS } from "../src/apps";
 import { currentLang, saveLang, words } from "./words";
 
 const lang = currentLang();
@@ -338,6 +339,30 @@ async function confirmPage(): Promise<void> {
   );
 }
 
+/**
+ * From the link in an app's email, when it opened here and not in the app: on a computer, say, or in a mail app that
+ * keeps its links to itself. Nothing is used up: it shows the code, for the app.
+ */
+function appPage(id: string): void {
+  if (!isPhoneApp(id)) return go("/");
+  const name = APPS[id];
+  const given = new URLSearchParams(location.hash.slice(1));
+  const code = given.get("c") ?? "";
+  const link = `${location.host}${appLinkPath(id)}#${new URLSearchParams({ e: given.get("e") ?? "", c: code }).toString()}`;
+  // Android opens an app that is asked for by name, even one that it doesn't give links to; without it, its Google Play page.
+  const open = /Android/.test(navigator.userAgent) && `intent://${link}#Intent;scheme=https;package=${PHONE_APPS[id].android.package};end`;
+  show(
+    w.appTitle(name),
+    ...(/^\d{6}$/.test(code)
+      ? [
+          open && button(w.appOpen(name), "main wide", () => void (location.href = open)),
+          el("p", { style: "margin-top:1.5rem" }, open ? w.appOrCode(name) : w.appCode(name)),
+          el("p", { class: "code", dir: "ltr" }, code),
+        ]
+      : [el("p", {}, w.appNoCode(name))]),
+  );
+}
+
 // The account
 
 interface Account {
@@ -519,6 +544,8 @@ async function signInRoute(): Promise<void> {
 }
 
 async function route(): Promise<void> {
+  const app = /^\/app\/([a-z_]+)\/sign-in\/?$/.exec(location.pathname)?.[1];
+  if (app !== undefined) return appPage(app);
   switch (location.pathname) {
     case "/confirm":
       return confirmPage();

@@ -28,6 +28,18 @@ describe("signing in with a code", () => {
     expect(sent[1]?.text).not.toContain("http");
   });
 
+  it("puts a link that opens an app in the email of one that asks for it", async () => {
+    await call("/api/code", { email: "a@example.com", app: "emunas", link: true });
+    expect(sent[0]?.text).toContain(`${BASE}/app/emunas/sign-in#e=a%40example.com&c=${lastCode()}`);
+    await call("/api/code", { email: "a@example.com", app: "emunas", link: true, lang: "he" });
+    expect(sent[1]?.text).toContain(`${BASE}/app/emunas/sign-in#`);
+    // An older version, or a browser.
+    await call("/api/code", { email: "a@example.com", app: "emunas" });
+    await call("/api/code", { email: "a@example.com", app: "emunas", link: true, purpose: "confirm" });
+    expect(sent[2]?.text).not.toContain("http");
+    expect(sent[3]?.text).not.toContain("http");
+  });
+
   it("sends the same code again, and keeps count of the wrong ones", async () => {
     const email = "b@example.com";
     await call("/api/code", { email });
