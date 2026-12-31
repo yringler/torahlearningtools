@@ -19,7 +19,9 @@ who sent a request. So a login is fixed, or gets a new way to sign in, in one pl
 - **A passkey**, added on the account page. They belong to `torahlearningtools.com` (`PASSKEY_DOMAIN`), never to be changed.
   The phone apps use the same ones (`/api/passkeys/*`), if they are in `PHONE_APPS` (`src/apps.ts`): by that this Worker
   knows an app's passkeys, and torahlearningtools.com vouches for the app, in two files of `apps/home`. For a new app, or a
-  new signing key, add it there, run `npm run app-links`, and deploy both.
+  new signing key, add it there, run `npm run app-links`, and deploy both. A web app uses them too, if it is on that domain
+  and named in full in `APP_ORIGINS`; staging's are for its own host, which lets the staging web app use them by
+  `/.well-known/webauthn` (`scripts/build-web.mjs`).
 
 Emails are counted (`countEmail` in `src/app.ts`) so that nobody can keep someone else out by asking for codes in their
 name, or use up the day's emails: half of `MAX_EMAILS_PER_DAY` is for addresses that have an account.
